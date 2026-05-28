@@ -1,0 +1,103 @@
+import {
+  BadGatewayException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import axios from 'axios';
+import {
+  InstagramMedia,
+  InstagramTokenResponse,
+  InstagramUserInfo,
+} from './types/instagram.types';
+
+@Injectable()
+export class InstagramService {
+  private readonly logger = new Logger(InstagramService.name);
+
+  constructor(private readonly configService: ConfigService) {}
+
+  async exchangeCodeForToken(code: string): Promise<InstagramTokenResponse> {
+    try {
+      const response = await axios.post<InstagramTokenResponse>(
+        'https://api.instagram.com/oauth/access_token',
+        new URLSearchParams({
+          client_id: this.configService.getOrThrow<string>('INSTAGRAM_CLIENT_ID'),
+          client_secret: this.configService.getOrThrow<string>(
+            'INSTAGRAM_CLIENT_SECRET',
+          ),
+          grant_type: 'authorization_code',
+          redirect_uri: this.configService.getOrThrow<string>(
+            'INSTAGRAM_REDIRECT_URI',
+          ),
+          code,
+        }),
+        {
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        },
+      );
+
+      return response.data;
+    } catch (error) {
+      this.logger.error('Failed to exchange code for token', error);
+      throw new BadGatewayException(
+        'Instagram authentication service is currently unavailable',
+      );
+    }
+  }
+
+  async getUserInfo(accessToken: string): Promise<InstagramUserInfo> {
+    try {
+      const response = await axios.get<InstagramUserInfo>(
+        'https://graph.instagram.com/me',
+        {
+          params: {
+            fields: 'id,username',
+            access_token: accessToken,
+          },
+        },
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error('Failed to fetch Instagram user profile', error);
+      throw new BadGatewayException('Failed to fetch Instagram profile data');
+    }
+  }
+
+  async getUserMedia(userId: string, accessToken: string): Promise<InstagramMedia[]> {
+    try {
+      const response = await axios.get<{ data: InstagramMedia[] }>(
+        `https://graph.instagram.com/v18.0/${userId}/media`,
+        {
+          params: {
+            fields: 'id,caption,timestamp,media_type,media_url,permalink',
+            access_token: accessToken,
+          },
+        },
+      );
+      return response.data.data ?? [];
+    } catch (error) {
+      this.logger.error('Failed to fetch Instagram media list', error);
+      throw new BadGatewayException('Failed to fetch Instagram media list');
+    }
+  }
+
+  async getMediaDetails(mediaId: string, accessToken: string): Promise<InstagramMedia> {
+    try {
+      const response = await axios.get<InstagramMedia>(
+        `https://graph.instagram.com/v18.0/${mediaId}`,
+        {
+          params: {
+            fields: 'id,caption,timestamp,media_type,media_url,permalink',
+            access_token: accessToken,
+          },
+        },
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error('Failed to fetch Instagram media details', error);
+      throw new InternalServerErrorException('Failed to fetch media details');
+    }
+  }
+}
