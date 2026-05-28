@@ -1,0 +1,40 @@
+.container {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.card {
+  max-width: 560px;
+  padding: 36px;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+  text-align: center;
+}
+
+.card h1 {
+  margin: 0 0 12px;
+}
+
+.card p {
+  margin: 0 0 24px;
+  color: #4b5563;
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  padding: 12px 20px;
+  border-radius: 10px;
+  background: #0f7bf7;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.cta:hover {
+  background: #0b63c9;
+}
