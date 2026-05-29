@@ -1,0 +1,21 @@
+.empty {
+  text-align: center;
+  padding: var(--space-8) var(--space-4);
+  color: var(--color-text-muted);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.empty h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text);
+}
+
+.empty p {
+  margin: 0;
+}
+
+.action {
+  margin-top: var(--space-4);
+}
