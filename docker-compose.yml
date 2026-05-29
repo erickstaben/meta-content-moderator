@@ -1,0 +1,23 @@
+services:
+  postgres:
+    build:
+      context: .
+      dockerfile: docker/postgres/Dockerfile
+    container_name: meta-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: instagram_user
+      POSTGRES_PASSWORD: sua_senha_segura
+      POSTGRES_DB: instagram_downloader
+    ports:
+      - "5434:5432"
+    volumes:
+      - meta_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U instagram_user -d instagram_downloader"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  meta_postgres_data:
