@@ -29,6 +29,7 @@ model Tenant {
 
   licensedProfiles LicensedProfile[]
   usagePolicy      TenantUsagePolicy?
+  apiKeys          TenantApiKey[]
 
   @@map("tenants")
 }
@@ -102,4 +103,17 @@ model TenantUsagePolicy {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@map("tenant_usage_policies")
+}
+
+model TenantApiKey {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  apiKey    String   @unique @map("api_key")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("tenant_api_keys")
 }

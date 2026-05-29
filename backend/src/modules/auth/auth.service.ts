@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConsultantsService } from '../consultants/consultants.service';
 import { InstagramService } from '../instagram/instagram.service';
+import { TenantsService } from '../tenants/tenants.service';
 
 @Injectable()
 export class AuthService {
@@ -9,21 +10,27 @@ export class AuthService {
     private readonly instagramService: InstagramService,
     private readonly consultantsService: ConsultantsService,
     private readonly jwtService: JwtService,
+    private readonly tenantsService: TenantsService,
   ) {}
 
-  async handleInstagramCallback(code: string) {
+  async handleInstagramCallback(code: string, tenantSlug?: string) {
+    const tenant = await this.tenantsService.resolveTenantForAuth(tenantSlug);
     const tokenData = await this.instagramService.exchangeCodeForToken(code);
     const userInfo = await this.instagramService.getUserInfo(tokenData.access_token);
-    const consultant = await this.consultantsService.upsertFromInstagram({
-      instagramUserId: tokenData.user_id,
-      instagramUsername: userInfo.username,
-      accessToken: tokenData.access_token,
-      expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000),
-    });
+    const consultant = await this.consultantsService.upsertFromInstagram(
+      {
+        instagramUserId: tokenData.user_id,
+        instagramUsername: userInfo.username,
+        accessToken: tokenData.access_token,
+        expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000),
+      },
+      tenant.id,
+    );
 
     const accessToken = await this.jwtService.signAsync({
       sub: consultant.id,
       consultantId: consultant.id,
+      tenantId: tenant.id,
       instagramUserId: consultant.instagram_user_id,
       username: consultant.instagram_username,
     });
@@ -32,6 +39,7 @@ export class AuthService {
       accessToken,
       consultantId: consultant.id,
       username: consultant.instagram_username,
+      tenantSlug: tenant.slug,
     };
   }
 }

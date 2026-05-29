@@ -3,7 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConsultantsService } from '../consultants/consultants.service';
 import { InstagramService } from '../instagram/instagram.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
-import { TenantsService } from '../tenants/tenants.service';
+import { TenantContextService } from '../../common/tenant/tenant-context.service';
 import { VideosService } from './videos.service';
 
 describe('VideosService', () => {
@@ -16,8 +16,8 @@ describe('VideosService', () => {
     },
   };
 
-  const tenantsServiceMock = {
-    getDefaultTenant: jest.fn().mockResolvedValue({ id: 'tenant-1' }),
+  const tenantContextServiceMock = {
+    getTenantId: jest.fn().mockReturnValue('tenant-1'),
   };
 
   const consultantsServiceMock = {
@@ -34,7 +34,7 @@ describe('VideosService', () => {
       providers: [
         VideosService,
         { provide: PrismaService, useValue: prismaMock },
-        { provide: TenantsService, useValue: tenantsServiceMock },
+        { provide: TenantContextService, useValue: tenantContextServiceMock },
         { provide: ConsultantsService, useValue: consultantsServiceMock },
         { provide: InstagramService, useValue: instagramServiceMock },
       ],

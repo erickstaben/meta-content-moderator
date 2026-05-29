@@ -23,7 +23,18 @@ async function main(): Promise<void> {
     },
   });
 
+  await prisma.tenantApiKey.upsert({
+    where: { apiKey: 'dev-default-api-key' },
+    update: { tenantId: tenant.id, name: 'Local development key' },
+    create: {
+      tenantId: tenant.id,
+      name: 'Local development key',
+      apiKey: 'dev-default-api-key',
+    },
+  });
+
   console.log(`Seeded tenant: ${tenant.slug} (${tenant.id})`);
+  console.log('Dev API key: dev-default-api-key');
 }
 
 main()

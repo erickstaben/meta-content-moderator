@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { SocialConnectionStatus } from '@prisma/client';
+import { TenantContextService } from '../../common/tenant/tenant-context.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
-import { TenantsService } from '../tenants/tenants.service';
 import { InstagramService } from '../instagram/instagram.service';
 import { ConsultantRecord } from './consultant.types';
 
@@ -9,14 +9,14 @@ import { ConsultantRecord } from './consultant.types';
 export class ConsultantsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly tenantsService: TenantsService,
+    private readonly tenantContextService: TenantContextService,
     private readonly instagramService: InstagramService,
   ) {}
 
   async findAll(): Promise<ConsultantRecord[]> {
-    const tenant = await this.tenantsService.getDefaultTenant();
+    const tenantId = this.tenantContextService.getTenantId();
     const profiles = await this.prisma.licensedProfile.findMany({
-      where: { tenantId: tenant.id },
+      where: { tenantId },
       include: {
         socialConnections: {
           where: { platform: 'instagram' },
@@ -40,12 +40,14 @@ export class ConsultantsService {
     return record;
   }
 
-  async findByInstagramUserId(instagramUserId: string): Promise<ConsultantRecord | null> {
-    const tenant = await this.tenantsService.getDefaultTenant();
+  async findByInstagramUserId(
+    instagramUserId: string,
+    tenantId: string,
+  ): Promise<ConsultantRecord | null> {
     const connection = await this.prisma.socialConnection.findUnique({
       where: {
         tenantId_platform_externalUserId: {
-          tenantId: tenant.id,
+          tenantId,
           platform: 'instagram',
           externalUserId: instagramUserId,
         },
@@ -63,19 +65,21 @@ export class ConsultantsService {
     });
   }
 
-  async upsertFromInstagram(params: {
-    instagramUserId: string;
-    instagramUsername: string;
-    accessToken: string;
-    expiresAt: Date;
-  }): Promise<ConsultantRecord> {
-    const tenant = await this.tenantsService.getDefaultTenant();
-    const existing = await this.findByInstagramUserId(params.instagramUserId);
+  async upsertFromInstagram(
+    params: {
+      instagramUserId: string;
+      instagramUsername: string;
+      accessToken: string;
+      expiresAt: Date;
+    },
+    tenantId: string,
+  ): Promise<ConsultantRecord> {
+    const existing = await this.findByInstagramUserId(params.instagramUserId, tenantId);
 
     if (existing) {
       await this.prisma.socialConnection.updateMany({
         where: {
-          tenantId: tenant.id,
+          tenantId,
           licensedProfileId: existing.id,
           platform: 'instagram',
           externalUserId: params.instagramUserId,
@@ -92,11 +96,11 @@ export class ConsultantsService {
 
     const profile = await this.prisma.licensedProfile.create({
       data: {
-        tenantId: tenant.id,
+        tenantId,
         displayName: params.instagramUsername,
         socialConnections: {
           create: {
-            tenantId: tenant.id,
+            tenantId,
             platform: 'instagram',
             externalUserId: params.instagramUserId,
             username: params.instagramUsername,
@@ -130,9 +134,9 @@ export class ConsultantsService {
   }
 
   private async findOneOrNull(id: string): Promise<ConsultantRecord | null> {
-    const tenant = await this.tenantsService.getDefaultTenant();
+    const tenantId = this.tenantContextService.getTenantId();
     const profile = await this.prisma.licensedProfile.findFirst({
-      where: { id, tenantId: tenant.id },
+      where: { id, tenantId },
       include: {
         socialConnections: {
           where: { platform: 'instagram' },

@@ -8,12 +8,11 @@ import axios from 'axios';
 import * as fs from 'fs';
 import { promises as fsPromises } from 'fs';
 import * as path from 'path';
+import { TenantContextService } from '../../common/tenant/tenant-context.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
-import { TenantsService } from '../tenants/tenants.service';
 import { ConsultantsService } from '../consultants/consultants.service';
 import { InstagramService } from '../instagram/instagram.service';
 import { DownloadVideoDto } from './dto/download-video.dto';
-import { ConsultantRecord } from '../consultants/consultant.types';
 
 export interface VideoRecord {
   id: string;
@@ -33,7 +32,7 @@ export class VideosService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly tenantsService: TenantsService,
+    private readonly tenantContextService: TenantContextService,
     private readonly consultantsService: ConsultantsService,
     private readonly instagramService: InstagramService,
   ) {
@@ -45,7 +44,7 @@ export class VideosService {
   async downloadVideo(downloadVideoDto: DownloadVideoDto): Promise<string> {
     const { consultantId, videoId } = downloadVideoDto;
     const consultant = await this.consultantsService.findOne(consultantId);
-    const tenant = await this.tenantsService.getDefaultTenant();
+    const tenantId = this.tenantContextService.getTenantId();
 
     const mediaDetails = await this.instagramService.getMediaDetails(
       videoId,
@@ -78,7 +77,7 @@ export class VideosService {
 
       await this.prisma.mediaAsset.create({
         data: {
-          tenantId: tenant.id,
+          tenantId,
           licensedProfileId: consultantId,
           externalMediaId: videoId,
           title: mediaDetails.caption ?? 'Video',
@@ -100,10 +99,10 @@ export class VideosService {
   }
 
   async findByConsultant(consultantId: string): Promise<VideoRecord[]> {
-    const tenant = await this.tenantsService.getDefaultTenant();
+    const tenantId = this.tenantContextService.getTenantId();
     const assets = await this.prisma.mediaAsset.findMany({
       where: {
-        tenantId: tenant.id,
+        tenantId,
         licensedProfileId: consultantId,
       },
       orderBy: { createdAt: 'desc' },

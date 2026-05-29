@@ -27,7 +27,13 @@ async function bootstrap() {
     origin: origins.length === 1 && origins[0] === '*' ? true : origins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'Accept',
+      'X-Tenant-Slug',
+      'X-Api-Key',
+    ],
     exposedHeaders: ['Content-Disposition'],
   });
 

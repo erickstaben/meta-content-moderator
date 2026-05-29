@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { envSchema } from './config/env.validation';
+import { TenantContextModule } from './common/tenant/tenant.module';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { QueueModule } from './infrastructure/queue/queue.module';
 import { StorageModule } from './infrastructure/storage/storage.module';
@@ -20,6 +21,7 @@ import { VideosModule } from './modules/videos/videos.module';
       validate: (env) => envSchema.parse(env),
     }),
     PrismaModule,
+    TenantContextModule,
     QueueModule,
     StorageModule,
     JwtModule.registerAsync({
