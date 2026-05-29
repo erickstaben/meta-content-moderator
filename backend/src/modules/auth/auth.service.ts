@@ -16,11 +16,14 @@ export class AuthService {
   async handleInstagramCallback(code: string, tenantSlug?: string) {
     const tenant = await this.tenantsService.resolveTenantForAuth(tenantSlug);
     const tokenData = await this.instagramService.exchangeCodeForToken(code);
-    const userInfo = await this.instagramService.getUserInfo(tokenData.access_token);
+    const username = await this.resolveInstagramUsername(
+      tokenData.access_token,
+      tokenData.user_id,
+    );
     const consultant = await this.consultantsService.upsertFromInstagram(
       {
         instagramUserId: tokenData.user_id,
-        instagramUsername: userInfo.username,
+        instagramUsername: username,
         accessToken: tokenData.access_token,
         expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000),
       },
@@ -41,5 +44,17 @@ export class AuthService {
       username: consultant.instagram_username,
       tenantSlug: tenant.slug,
     };
+  }
+
+  private async resolveInstagramUsername(
+    accessToken: string,
+    userId: string,
+  ): Promise<string> {
+    try {
+      const userInfo = await this.instagramService.getUserInfo(accessToken);
+      return userInfo.username;
+    } catch {
+      return `ig_${userId}`;
+    }
   }
 }

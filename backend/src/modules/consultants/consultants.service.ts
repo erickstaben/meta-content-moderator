@@ -32,8 +32,8 @@ export class ConsultantsService {
       .filter((record): record is ConsultantRecord => record !== null);
   }
 
-  async findOne(id: string): Promise<ConsultantRecord> {
-    const record = await this.findOneOrNull(id);
+  async findOne(id: string, tenantId?: string): Promise<ConsultantRecord> {
+    const record = await this.findOneOrNull(id, tenantId);
     if (!record) {
       throw new NotFoundException('Consultant not found');
     }
@@ -93,7 +93,7 @@ export class ConsultantsService {
           status: SocialConnectionStatus.ACTIVE,
         },
       });
-      return this.findOne(existing.id);
+      return this.findOne(existing.id, tenantId);
     }
 
     const profile = await this.prisma.licensedProfile.create({
@@ -102,7 +102,6 @@ export class ConsultantsService {
         displayName: params.instagramUsername,
         socialConnections: {
           create: {
-            tenantId,
             platform: 'instagram',
             externalUserId,
             username: params.instagramUsername,
@@ -135,10 +134,13 @@ export class ConsultantsService {
     );
   }
 
-  private async findOneOrNull(id: string): Promise<ConsultantRecord | null> {
-    const tenantId = this.tenantContextService.getTenantId();
+  private async findOneOrNull(
+    id: string,
+    tenantId?: string,
+  ): Promise<ConsultantRecord | null> {
+    const resolvedTenantId = tenantId ?? this.tenantContextService.getTenantId();
     const profile = await this.prisma.licensedProfile.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId: resolvedTenantId },
       include: {
         socialConnections: {
           where: { platform: 'instagram' },
