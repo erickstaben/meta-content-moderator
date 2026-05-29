@@ -29,4 +29,12 @@ export class TenantsService {
     }
     return tenant;
   }
+
+  async findByIdOrThrow(tenantId: string): Promise<Tenant> {
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
+    if (!tenant) {
+      throw new NotFoundException(`Tenant "${tenantId}" not found`);
+    }
+    return tenant;
+  }
 }

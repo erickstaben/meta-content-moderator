@@ -1,49 +1,47 @@
-import axios from 'axios';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { clearStoredAuth, createApiClient } from '../auth/session';
 import styles from './Dashboard.module.css';
 
-const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+const api = createApiClient();
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const [consultants, setConsultants] = useState([]);
   const [selectedConsultant, setSelectedConsultant] = useState('');
   const [posts, setPosts] = useState([]);
   const [loadingPosts, setLoadingPosts] = useState(false);
   const [downloadingId, setDownloadingId] = useState('');
-  const token = localStorage.getItem('token');
-
-  const authHeaders = useMemo(
-    () => ({
-      Authorization: `Bearer ${token}`,
-    }),
-    [token],
-  );
+  const userEmail = localStorage.getItem('userEmail');
 
   useEffect(() => {
     async function loadConsultants() {
       try {
-        const response = await axios.get(`${API_BASE}/api/consultants`, {
-          headers: authHeaders,
-        });
+        const response = await api.get('/api/consultants');
         setConsultants(response.data ?? []);
       } catch (error) {
+        if (error.response?.status === 401) {
+          navigate('/login', { replace: true });
+          return;
+        }
         console.error('Failed to load consultants', error);
       }
     }
 
     void loadConsultants();
-  }, [authHeaders]);
+  }, [navigate]);
 
   async function handleSelectConsultant(consultantId) {
     setSelectedConsultant(consultantId);
     setLoadingPosts(true);
     try {
-      const response = await axios.get(
-        `${API_BASE}/api/consultants/${consultantId}/posts`,
-        { headers: authHeaders },
-      );
+      const response = await api.get(`/api/consultants/${consultantId}/posts`);
       setPosts(response.data ?? []);
     } catch (error) {
+      if (error.response?.status === 401) {
+        navigate('/login', { replace: true });
+        return;
+      }
       console.error('Failed to load posts', error);
       setPosts([]);
     } finally {
@@ -54,16 +52,13 @@ export default function Dashboard() {
   async function handleDownloadVideo(videoId) {
     setDownloadingId(videoId);
     try {
-      const response = await axios.post(
-        `${API_BASE}/api/videos/download-stream`,
+      const response = await api.post(
+        '/api/videos/download-stream',
         {
           videoId,
           consultantId: selectedConsultant,
         },
-        {
-          headers: authHeaders,
-          responseType: 'blob',
-        },
+        { responseType: 'blob' },
       );
 
       const fileUrl = URL.createObjectURL(new Blob([response.data]));
@@ -83,8 +78,8 @@ export default function Dashboard() {
   }
 
   function handleLogout() {
-    localStorage.removeItem('token');
-    window.location.href = '/';
+    clearStoredAuth();
+    navigate('/login', { replace: true });
   }
 
   return (
@@ -92,7 +87,11 @@ export default function Dashboard() {
       <header className={styles.header}>
         <div>
           <h1>Painel de Downloads</h1>
-          <p>Selecione um consultor e baixe os videos disponiveis.</p>
+          <p>
+            {userEmail
+              ? `Sessao: ${userEmail}. Selecione um perfil licenciado e baixe os videos.`
+              : 'Selecione um perfil licenciado e baixe os videos disponiveis.'}
+          </p>
         </div>
         <button type="button" className={styles.logout} onClick={handleLogout}>
           Sair

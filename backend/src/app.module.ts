@@ -8,6 +8,9 @@ import { QueueModule } from './infrastructure/queue/queue.module';
 import { StorageModule } from './infrastructure/storage/storage.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ConsultantsModule } from './modules/consultants/consultants.module';
+import { LicensedProfilesModule } from './modules/licensed-profiles/licensed-profiles.module';
+import { ProfileInvitesModule } from './modules/profile-invites/profile-invites.module';
+import { UsersModule } from './modules/users/users.module';
 import { HealthModule } from './modules/health/health.module';
 import { InstagramModule } from './modules/instagram/instagram.module';
 import { TenantsModule } from './modules/tenants/tenants.module';
@@ -38,7 +41,10 @@ import { VideosModule } from './modules/videos/videos.module';
     TenantsModule,
     HealthModule,
     InstagramModule,
+    UsersModule,
+    ProfileInvitesModule,
     ConsultantsModule,
+    LicensedProfilesModule,
     AuthModule,
     VideosModule,
   ],

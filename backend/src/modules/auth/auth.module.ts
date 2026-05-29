@@ -1,16 +1,25 @@
 import { Module } from '@nestjs/common';
-import { PassportModule } from '@nestjs/passport';
 import { ConsultantsModule } from '../consultants/consultants.module';
 import { InstagramModule } from '../instagram/instagram.module';
+import { ProfileInvitesModule } from '../profile-invites/profile-invites.module';
 import { TenantsModule } from '../tenants/tenants.module';
+import { UsersModule } from '../users/users.module';
+import { AuthJwtModule } from './auth-jwt.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { JwtStrategy } from './strategies/jwt.strategy';
+import { RolesGuard } from './guards/roles.guard';
 
 @Module({
-  imports: [PassportModule, InstagramModule, ConsultantsModule, TenantsModule],
-  providers: [AuthService, JwtStrategy],
+  imports: [
+    AuthJwtModule,
+    InstagramModule,
+    ConsultantsModule,
+    TenantsModule,
+    UsersModule,
+    ProfileInvitesModule,
+  ],
+  providers: [AuthService, RolesGuard],
   controllers: [AuthController],
-  exports: [AuthService],
+  exports: [AuthService, AuthJwtModule, RolesGuard],
 })
 export class AuthModule {}

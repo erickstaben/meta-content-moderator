@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { SocialConnectionStatus } from '@prisma/client';
+import { SocialConnection, SocialConnectionStatus } from '@prisma/client';
 import { TenantContextService } from '../../common/tenant/tenant-context.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { InstagramService } from '../instagram/instagram.service';
@@ -66,6 +66,61 @@ export class ConsultantsService {
     });
   }
 
+  async connectInstagramToProfile(
+    licensedProfileId: string,
+    tenantId: string,
+    params: {
+      instagramUserId: string;
+      instagramUsername: string;
+      accessToken: string;
+      expiresAt: Date;
+    },
+  ): Promise<ConsultantRecord> {
+    const externalUserId = String(params.instagramUserId);
+    const existingConnection = await this.prisma.socialConnection.findFirst({
+      where: {
+        tenantId,
+        licensedProfileId,
+        platform: 'instagram',
+      },
+    });
+
+    if (existingConnection) {
+      await this.prisma.socialConnection.update({
+        where: { id: existingConnection.id },
+        data: {
+          externalUserId,
+          username: params.instagramUsername,
+          accessToken: params.accessToken,
+          expiresAt: params.expiresAt,
+          lastRefreshAt: new Date(),
+          status: SocialConnectionStatus.ACTIVE,
+        },
+      });
+    } else {
+      await this.prisma.socialConnection.create({
+        data: {
+          tenantId,
+          licensedProfileId,
+          platform: 'instagram',
+          externalUserId,
+          username: params.instagramUsername,
+          accessToken: params.accessToken,
+          expiresAt: params.expiresAt,
+          lastRefreshAt: new Date(),
+          status: SocialConnectionStatus.ACTIVE,
+        },
+      });
+    }
+
+    await this.prisma.licensedProfile.update({
+      where: { tenantId_id: { tenantId, id: licensedProfileId } },
+      data: { displayName: params.instagramUsername },
+    });
+
+    return this.findOne(licensedProfileId, tenantId);
+  }
+
   async upsertFromInstagram(
     params: {
       instagramUserId: string;
@@ -90,6 +145,7 @@ export class ConsultantsService {
           username: params.instagramUsername,
           accessToken: params.accessToken,
           expiresAt: params.expiresAt,
+          lastRefreshAt: new Date(),
           status: SocialConnectionStatus.ACTIVE,
         },
       });
@@ -107,6 +163,7 @@ export class ConsultantsService {
             username: params.instagramUsername,
             accessToken: params.accessToken,
             expiresAt: params.expiresAt,
+            lastRefreshAt: new Date(),
             status: SocialConnectionStatus.ACTIVE,
           },
         },
@@ -132,6 +189,60 @@ export class ConsultantsService {
       consultant.instagram_user_id,
       consultant.access_token,
     );
+  }
+
+  async getInstagramConnection(
+    consultantId: string,
+    tenantId: string,
+  ): Promise<SocialConnection | null> {
+    return this.prisma.socialConnection.findFirst({
+      where: {
+        tenantId,
+        licensedProfileId: consultantId,
+        platform: 'instagram',
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+  }
+
+  /** Refresh long-lived token only when near expiry; mark NEEDS_REAUTH on failure. */
+  async ensureInstagramTokenFresh(
+    connection: SocialConnection,
+  ): Promise<SocialConnection> {
+    const refreshThresholdMs = 7 * 24 * 60 * 60 * 1000;
+
+    if (
+      connection.status === SocialConnectionStatus.NEEDS_REAUTH ||
+      connection.status === SocialConnectionStatus.REVOKED ||
+      connection.status === SocialConnectionStatus.EXPIRED
+    ) {
+      return connection;
+    }
+
+    const expiresAtMs = connection.expiresAt?.getTime() ?? 0;
+    if (expiresAtMs > Date.now() + refreshThresholdMs) {
+      return connection;
+    }
+
+    try {
+      const refreshed = await this.instagramService.refreshLongLivedToken(
+        connection.accessToken,
+      );
+      return this.prisma.socialConnection.update({
+        where: { id: connection.id },
+        data: {
+          accessToken: refreshed.access_token,
+          expiresAt: new Date(Date.now() + refreshed.expires_in * 1000),
+          lastRefreshAt: new Date(),
+          status: SocialConnectionStatus.ACTIVE,
+        },
+      });
+    } catch {
+      return this.prisma.socialConnection.update({
+        where: { id: connection.id },
+        data: { status: SocialConnectionStatus.NEEDS_REAUTH },
+      });
+    }
   }
 
   private async findOneOrNull(

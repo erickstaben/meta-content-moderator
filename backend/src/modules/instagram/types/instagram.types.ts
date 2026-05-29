@@ -8,6 +8,12 @@ export type InstagramTokenResponse = {
   user_id: string;
 };
 
+export type InstagramLongLivedTokenResponse = {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+};
+
 export type InstagramUserInfo = {
   id: string;
   username: string;

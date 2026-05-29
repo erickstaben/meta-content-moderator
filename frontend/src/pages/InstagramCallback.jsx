@@ -17,6 +17,21 @@ export default function InstagramCallback() {
 
     if (token) {
       localStorage.setItem('token', token);
+
+      const consultantId = searchParams.get('consultantId');
+      const username = searchParams.get('username');
+      const tenantSlug = searchParams.get('tenantSlug');
+
+      if (consultantId) {
+        localStorage.setItem('consultantId', consultantId);
+      }
+      if (username) {
+        localStorage.setItem('username', username);
+      }
+      if (tenantSlug) {
+        localStorage.setItem('tenantSlug', tenantSlug);
+      }
+
       navigate('/dashboard', { replace: true });
       return;
     }

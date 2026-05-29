@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   Injectable,
   NestInterceptor,
+  Scope,
 } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { JwtPayload } from '../../modules/auth/interfaces/jwt-payload.interface';
@@ -13,7 +14,8 @@ import {
 import { TenantContextService } from './tenant-context.service';
 import { TenantResolutionService } from './tenant-resolution.service';
 
-@Injectable()
+/** Must be REQUEST-scoped: TenantContextService is per-request. */
+@Injectable({ scope: Scope.REQUEST })
 export class TenantInterceptor implements NestInterceptor {
   constructor(
     private readonly tenantContextService: TenantContextService,
@@ -56,7 +58,8 @@ export class TenantInterceptor implements NestInterceptor {
     return (
       path === '/health' ||
       path.startsWith('/auth/') ||
-      path.startsWith('/api/docs')
+      path.startsWith('/api/docs') ||
+      path.startsWith('/api/invites/')
     );
   }
 

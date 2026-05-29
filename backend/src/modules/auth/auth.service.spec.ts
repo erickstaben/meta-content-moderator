@@ -1,8 +1,11 @@
-import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
+import { UserRole } from '@prisma/client';
+import { JwtService } from '@nestjs/jwt';
 import { ConsultantsService } from '../consultants/consultants.service';
 import { InstagramService } from '../instagram/instagram.service';
+import { ProfileInvitesService } from '../profile-invites/profile-invites.service';
 import { TenantsService } from '../tenants/tenants.service';
+import { UsersService } from '../users/users.service';
 import { AuthService } from './auth.service';
 
 describe('AuthService', () => {
@@ -10,11 +13,12 @@ describe('AuthService', () => {
 
   const instagramServiceMock = {
     exchangeCodeForToken: jest.fn(),
+    exchangeLongLivedToken: jest.fn(),
     getUserInfo: jest.fn(),
   };
 
   const consultantsServiceMock = {
-    upsertFromInstagram: jest.fn(),
+    connectInstagramToProfile: jest.fn(),
   };
 
   const jwtServiceMock = {
@@ -22,11 +26,21 @@ describe('AuthService', () => {
   };
 
   const tenantsServiceMock = {
-    resolveTenantForAuth: jest.fn(),
+    findByIdOrThrow: jest.fn(),
+  };
+
+  const usersServiceMock = {
+    validateCredentials: jest.fn(),
+    findByIdOrThrow: jest.fn(),
+    isPlatformAdmin: jest.fn(),
+  };
+
+  const profileInvitesServiceMock = {
+    findPendingByToken: jest.fn(),
+    markCompleted: jest.fn(),
   };
 
   beforeEach(async () => {
-    jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
@@ -34,46 +48,70 @@ describe('AuthService', () => {
         { provide: ConsultantsService, useValue: consultantsServiceMock },
         { provide: JwtService, useValue: jwtServiceMock },
         { provide: TenantsService, useValue: tenantsServiceMock },
+        { provide: UsersService, useValue: usersServiceMock },
+        { provide: ProfileInvitesService, useValue: profileInvitesServiceMock },
       ],
     }).compile();
 
     service = module.get(AuthService);
+    jest.clearAllMocks();
   });
 
-  it('should complete instagram callback and issue jwt with tenant', async () => {
-    tenantsServiceMock.resolveTenantForAuth.mockResolvedValue({
+  it('should login tenant admin and issue jwt', async () => {
+    usersServiceMock.validateCredentials.mockResolvedValue({
+      id: 'user-1',
+      email: 'admin@default.local',
+      name: 'Admin',
+      role: UserRole.TENANT_ADMIN,
+      tenantId: 'tenant-1',
+      licensedProfileId: null,
+    });
+    usersServiceMock.isPlatformAdmin.mockReturnValue(true);
+    tenantsServiceMock.findByIdOrThrow.mockResolvedValue({
       id: 'tenant-1',
       slug: 'default',
     });
-    instagramServiceMock.exchangeCodeForToken.mockResolvedValue({
-      access_token: 'ig-token',
-      user_id: 'ig-user-id',
-    });
-    instagramServiceMock.getUserInfo.mockResolvedValue({
-      id: 'ig-user-id',
-      username: 'consultor1',
-    });
-    consultantsServiceMock.upsertFromInstagram.mockResolvedValue({
-      id: 'consultant-id',
-      instagram_user_id: 'ig-user-id',
-      instagram_username: 'consultor1',
-    });
     jwtServiceMock.signAsync.mockResolvedValue('jwt-token');
 
-    const result = await service.handleInstagramCallback('oauth-code', 'default');
-
-    expect(result).toEqual({
-      accessToken: 'jwt-token',
-      consultantId: 'consultant-id',
-      username: 'consultor1',
-      tenantSlug: 'default',
+    const result = await service.login({
+      email: 'admin@default.local',
+      password: 'changeme',
     });
-    expect(consultantsServiceMock.upsertFromInstagram).toHaveBeenCalledWith(
-      expect.objectContaining({ instagramUserId: 'ig-user-id' }),
-      'tenant-1',
-    );
+
+    expect(result.accessToken).toBe('jwt-token');
+    expect(result.user.role).toBe(UserRole.TENANT_ADMIN);
     expect(jwtServiceMock.signAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ tenantId: 'tenant-1' }),
+      expect.objectContaining({
+        userId: 'user-1',
+        role: UserRole.TENANT_ADMIN,
+        tenantId: 'tenant-1',
+      }),
     );
+  });
+
+  it('should complete instagram invite callback without platform jwt', async () => {
+    profileInvitesServiceMock.findPendingByToken.mockResolvedValue({
+      id: 'invite-1',
+      tenantId: 'tenant-1',
+      licensedProfileId: 'profile-1',
+      tenant: { slug: 'default', name: 'Default' },
+      licensedProfile: { displayName: 'Consultor A' },
+    });
+    instagramServiceMock.exchangeCodeForToken.mockResolvedValue({
+      access_token: 'ig-short',
+      user_id: 'ig-1',
+    });
+    instagramServiceMock.exchangeLongLivedToken.mockResolvedValue({
+      access_token: 'ig-long',
+      expires_in: 5_184_000,
+    });
+    instagramServiceMock.getUserInfo.mockResolvedValue({ username: 'consultor' });
+    consultantsServiceMock.connectInstagramToProfile.mockResolvedValue({});
+
+    const result = await service.handleInstagramInviteCallback('code', 'invite-token');
+
+    expect(consultantsServiceMock.connectInstagramToProfile).toHaveBeenCalled();
+    expect(profileInvitesServiceMock.markCompleted).toHaveBeenCalledWith('invite-1');
+    expect(result.instagramUsername).toBe('consultor');
   });
 });

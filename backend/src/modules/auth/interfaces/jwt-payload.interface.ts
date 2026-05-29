@@ -1,7 +1,10 @@
+import { UserRole } from '@prisma/client';
+
 export interface JwtPayload {
   sub: string;
-  consultantId: string;
-  tenantId: string;
-  instagramUserId: string;
-  username: string;
+  userId: string;
+  email: string;
+  role: UserRole;
+  tenantId?: string;
+  licensedProfileId?: string;
 }

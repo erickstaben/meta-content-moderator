@@ -38,3 +38,18 @@
 .cta:hover {
   background: #0b63c9;
 }
+
+.logout {
+  display: block;
+  margin: 1rem auto 0;
+  padding: 8px 16px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: transparent;
+  color: #4b5563;
+  cursor: pointer;
+}
+
+.logout:hover {
+  background: #f3f4f6;
+}

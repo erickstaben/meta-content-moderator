@@ -6,12 +6,16 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { createReadStream } from 'fs';
+import { UserRole } from '@prisma/client';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import { DownloadVideoDto } from './dto/download-video.dto';
 import { VideosService } from './videos.service';
 
 @Controller('api/videos')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.TENANT_ADMIN, UserRole.SUPER_ADMIN)
 export class VideosController {
   constructor(private readonly videosService: VideosService) {}
 

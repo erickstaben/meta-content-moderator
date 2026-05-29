@@ -27,11 +27,11 @@ describe('TenantResolutionService', () => {
 
     const result = await service.resolve({
       jwtPayload: {
-        sub: 'profile-1',
-        consultantId: 'profile-1',
+        sub: 'user-1',
+        userId: 'user-1',
+        email: 'admin@default.local',
+        role: 'TENANT_ADMIN',
         tenantId: 'tenant-1',
-        instagramUserId: 'ig-1',
-        username: 'user',
       },
     });
 
@@ -47,11 +47,11 @@ describe('TenantResolutionService', () => {
     await expect(
       service.resolve({
         jwtPayload: {
-          sub: 'p1',
-          consultantId: 'p1',
+          sub: 'user-1',
+          userId: 'user-1',
+          email: 'admin@default.local',
+          role: 'TENANT_ADMIN',
           tenantId: 'tenant-1',
-          instagramUserId: 'ig',
-          username: 'u',
         },
         tenantSlugHeader: 'other',
       }),

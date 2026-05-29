@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import {
+  InstagramLongLivedTokenResponse,
   InstagramMedia,
   InstagramTokenApiResponse,
   InstagramTokenResponse,
@@ -49,6 +50,43 @@ export class InstagramService {
       throw new BadGatewayException(
         'Instagram authentication service is currently unavailable',
       );
+    }
+  }
+
+  async exchangeLongLivedToken(shortLivedToken: string): Promise<InstagramLongLivedTokenResponse> {
+    try {
+      const response = await axios.get<InstagramLongLivedTokenResponse>(
+        'https://graph.instagram.com/access_token',
+        {
+          params: {
+            grant_type: 'ig_exchange_token',
+            client_secret: this.configService.getOrThrow<string>('INSTAGRAM_CLIENT_SECRET'),
+            access_token: shortLivedToken,
+          },
+        },
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error('Failed to exchange for long-lived Instagram token', error);
+      throw new BadGatewayException('Failed to finalize Instagram authentication');
+    }
+  }
+
+  async refreshLongLivedToken(longLivedToken: string): Promise<InstagramLongLivedTokenResponse> {
+    try {
+      const response = await axios.get<InstagramLongLivedTokenResponse>(
+        'https://graph.instagram.com/refresh_access_token',
+        {
+          params: {
+            grant_type: 'ig_refresh_token',
+            access_token: longLivedToken,
+          },
+        },
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error('Failed to refresh long-lived Instagram token', error);
+      throw new BadGatewayException('Failed to refresh Instagram access token');
     }
   }
 
