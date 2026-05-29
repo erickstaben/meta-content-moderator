@@ -1,0 +1,105 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SocialConnectionStatus {
+  ACTIVE
+  EXPIRED
+  NEEDS_REAUTH
+  REVOKED
+}
+
+enum TenantCircuitState {
+  OK
+  SOFT_LIMIT
+  HARD_LIMIT
+}
+
+model Tenant {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug      String   @unique
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  licensedProfiles LicensedProfile[]
+  usagePolicy      TenantUsagePolicy?
+
+  @@map("tenants")
+}
+
+model LicensedProfile {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  displayName String?  @map("display_name")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  socialConnections SocialConnection[]
+  mediaAssets       MediaAsset[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("licensed_profiles")
+}
+
+model SocialConnection {
+  id                String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String                 @map("tenant_id") @db.Uuid
+  licensedProfileId String                 @map("licensed_profile_id") @db.Uuid
+  platform          String                 @default("instagram")
+  externalUserId    String                 @map("external_user_id")
+  username          String
+  accessToken       String                 @map("access_token")
+  refreshToken      String?                @map("refresh_token")
+  status            SocialConnectionStatus @default(ACTIVE)
+  expiresAt         DateTime?              @map("expires_at") @db.Timestamptz(6)
+  lastRefreshAt     DateTime?              @map("last_refresh_at") @db.Timestamptz(6)
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  licensedProfile LicensedProfile @relation(fields: [tenantId, licensedProfileId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, platform, externalUserId])
+  @@index([tenantId, status])
+  @@map("social_connections")
+}
+
+model MediaAsset {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  licensedProfileId String    @map("licensed_profile_id") @db.Uuid
+  externalMediaId   String    @map("external_media_id")
+  title             String?
+  sourceUrl         String?   @map("source_url")
+  localFilePath     String?   @map("local_file_path")
+  downloadedAt      DateTime? @map("downloaded_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  licensedProfile LicensedProfile @relation(fields: [tenantId, licensedProfileId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, externalMediaId])
+  @@index([tenantId, licensedProfileId])
+  @@map("media_assets")
+}
+
+model TenantUsagePolicy {
+  tenantId                     String             @id @map("tenant_id") @db.Uuid
+  maxAnalysisJobsPerDay        Int                @default(1000) @map("max_analysis_jobs_per_day")
+  maxAnalysisCostPerMonthCents Int                @default(100000) @map("max_analysis_cost_per_month_cents")
+  maxIngestionEventsPerHour    Int                @default(500) @map("max_ingestion_events_per_hour")
+  maxConcurrentJobs            Int                @default(10) @map("max_concurrent_jobs")
+  circuitState                 TenantCircuitState @default(OK) @map("circuit_state")
+  createdAt                    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_usage_policies")
+}

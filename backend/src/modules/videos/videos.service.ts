@@ -4,16 +4,27 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
 import axios from 'axios';
 import * as fs from 'fs';
 import { promises as fsPromises } from 'fs';
 import * as path from 'path';
-import { Repository } from 'typeorm';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { TenantsService } from '../tenants/tenants.service';
 import { ConsultantsService } from '../consultants/consultants.service';
 import { InstagramService } from '../instagram/instagram.service';
 import { DownloadVideoDto } from './dto/download-video.dto';
-import { Video } from './entities/video.entity';
+import { ConsultantRecord } from '../consultants/consultant.types';
+
+export interface VideoRecord {
+  id: string;
+  consultant_id: string;
+  instagram_media_id: string;
+  title: string | null;
+  url: string | null;
+  local_file_path: string | null;
+  downloaded_at: Date | null;
+  created_at: Date;
+}
 
 @Injectable()
 export class VideosService {
@@ -21,8 +32,8 @@ export class VideosService {
   private readonly uploadDir = path.join(process.cwd(), 'uploads');
 
   constructor(
-    @InjectRepository(Video)
-    private readonly videoRepository: Repository<Video>,
+    private readonly prisma: PrismaService,
+    private readonly tenantsService: TenantsService,
     private readonly consultantsService: ConsultantsService,
     private readonly instagramService: InstagramService,
   ) {
@@ -34,6 +45,7 @@ export class VideosService {
   async downloadVideo(downloadVideoDto: DownloadVideoDto): Promise<string> {
     const { consultantId, videoId } = downloadVideoDto;
     const consultant = await this.consultantsService.findOne(consultantId);
+    const tenant = await this.tenantsService.getDefaultTenant();
 
     const mediaDetails = await this.instagramService.getMediaDetails(
       videoId,
@@ -64,15 +76,18 @@ export class VideosService {
         response.data.on('error', reject);
       });
 
-      const video = this.videoRepository.create({
-        consultant_id: consultantId,
-        instagram_media_id: videoId,
-        title: mediaDetails.caption ?? 'Video',
-        url: mediaDetails.media_url,
-        local_file_path: targetPath,
-        downloaded_at: new Date(),
+      await this.prisma.mediaAsset.create({
+        data: {
+          tenantId: tenant.id,
+          licensedProfileId: consultantId,
+          externalMediaId: videoId,
+          title: mediaDetails.caption ?? 'Video',
+          sourceUrl: mediaDetails.media_url,
+          localFilePath: targetPath,
+          downloadedAt: new Date(),
+        },
       });
-      await this.videoRepository.save(video);
+
       this.logger.log(`Video downloaded to ${targetPath}`);
       return targetPath;
     } catch (error) {
@@ -84,10 +99,25 @@ export class VideosService {
     }
   }
 
-  async findByConsultant(consultantId: string): Promise<Video[]> {
-    return this.videoRepository.find({
-      where: { consultant_id: consultantId },
-      order: { created_at: 'DESC' },
+  async findByConsultant(consultantId: string): Promise<VideoRecord[]> {
+    const tenant = await this.tenantsService.getDefaultTenant();
+    const assets = await this.prisma.mediaAsset.findMany({
+      where: {
+        tenantId: tenant.id,
+        licensedProfileId: consultantId,
+      },
+      orderBy: { createdAt: 'desc' },
     });
+
+    return assets.map((asset) => ({
+      id: asset.id,
+      consultant_id: asset.licensedProfileId,
+      instagram_media_id: asset.externalMediaId,
+      title: asset.title,
+      url: asset.sourceUrl,
+      local_file_path: asset.localFilePath,
+      downloaded_at: asset.downloadedAt,
+      created_at: asset.createdAt,
+    }));
   }
 }

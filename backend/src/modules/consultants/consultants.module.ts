@@ -1,14 +1,13 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { TenantsModule } from '../tenants/tenants.module';
 import { InstagramModule } from '../instagram/instagram.module';
-import { Consultant } from './entities/consultant.entity';
 import { ConsultantsController } from './consultants.controller';
 import { ConsultantsService } from './consultants.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Consultant]), InstagramModule],
-  providers: [ConsultantsService],
+  imports: [TenantsModule, InstagramModule],
   controllers: [ConsultantsController],
-  exports: [ConsultantsService, TypeOrmModule],
+  providers: [ConsultantsService],
+  exports: [ConsultantsService],
 })
 export class ConsultantsModule {}

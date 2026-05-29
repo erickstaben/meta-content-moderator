@@ -38,6 +38,22 @@ Swagger:
 - `INSTAGRAM_REDIRECT_URI`
 - `FRONTEND_URL`
 - `CORS_ORIGIN`
+- `DEFAULT_TENANT_SLUG`
+
+
+## Database (Prisma)
+
+```bash
+npx prisma generate
+npx prisma migrate dev
+npx prisma db seed
+```
+
+For production:
+
+```bash
+npx prisma migrate deploy
+```
 
 ## Test workflow
 

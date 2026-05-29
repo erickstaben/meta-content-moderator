@@ -1,18 +1,23 @@
 import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConsultantsService } from '../consultants/consultants.service';
 import { InstagramService } from '../instagram/instagram.service';
-import { Video } from './entities/video.entity';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { TenantsService } from '../tenants/tenants.service';
 import { VideosService } from './videos.service';
 
 describe('VideosService', () => {
   let service: VideosService;
 
-  const videoRepositoryMock = {
-    create: jest.fn(),
-    save: jest.fn(),
-    find: jest.fn(),
+  const prismaMock = {
+    mediaAsset: {
+      create: jest.fn(),
+      findMany: jest.fn(),
+    },
+  };
+
+  const tenantsServiceMock = {
+    getDefaultTenant: jest.fn().mockResolvedValue({ id: 'tenant-1' }),
   };
 
   const consultantsServiceMock = {
@@ -28,7 +33,8 @@ describe('VideosService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         VideosService,
-        { provide: getRepositoryToken(Video), useValue: videoRepositoryMock },
+        { provide: PrismaService, useValue: prismaMock },
+        { provide: TenantsService, useValue: tenantsServiceMock },
         { provide: ConsultantsService, useValue: consultantsServiceMock },
         { provide: InstagramService, useValue: instagramServiceMock },
       ],
@@ -41,6 +47,7 @@ describe('VideosService', () => {
     consultantsServiceMock.findOne.mockResolvedValue({
       id: 'c1',
       access_token: 'token',
+      instagram_user_id: 'ig-1',
     });
     instagramServiceMock.getMediaDetails.mockResolvedValue({
       id: 'm1',
@@ -53,9 +60,33 @@ describe('VideosService', () => {
   });
 
   it('should list downloaded videos by consultant', async () => {
-    videoRepositoryMock.find.mockResolvedValue([{ id: 'v1' }]);
+    prismaMock.mediaAsset.findMany.mockResolvedValue([
+      {
+        id: 'v1',
+        licensedProfileId: 'c1',
+        externalMediaId: 'm1',
+        title: 'Video',
+        sourceUrl: 'https://example.com/video.mp4',
+        localFilePath: '/tmp/video.mp4',
+        downloadedAt: new Date('2026-01-01T00:00:00.000Z'),
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      },
+    ]);
+
     const result = await service.findByConsultant('c1');
-    expect(result).toEqual([{ id: 'v1' }]);
-    expect(videoRepositoryMock.find).toHaveBeenCalledTimes(1);
+
+    expect(result).toEqual([
+      {
+        id: 'v1',
+        consultant_id: 'c1',
+        instagram_media_id: 'm1',
+        title: 'Video',
+        url: 'https://example.com/video.mp4',
+        local_file_path: '/tmp/video.mp4',
+        downloaded_at: new Date('2026-01-01T00:00:00.000Z'),
+        created_at: new Date('2026-01-01T00:00:00.000Z'),
+      },
+    ]);
+    expect(prismaMock.mediaAsset.findMany).toHaveBeenCalledTimes(1);
   });
 });

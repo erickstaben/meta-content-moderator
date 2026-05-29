@@ -1,12 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import { envSchema } from './config/env.validation';
+import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ConsultantsModule } from './modules/consultants/consultants.module';
 import { HealthModule } from './modules/health/health.module';
 import { InstagramModule } from './modules/instagram/instagram.module';
+import { TenantsModule } from './modules/tenants/tenants.module';
 import { VideosModule } from './modules/videos/videos.module';
 
 @Module({
@@ -16,16 +17,7 @@ import { VideosModule } from './modules/videos/videos.module';
       envFilePath: ['.env.local', '.env'],
       validate: (env) => envSchema.parse(env),
     }),
-    TypeOrmModule.forRootAsync({
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        type: 'postgres',
-        url: configService.getOrThrow<string>('DATABASE_URL'),
-        autoLoadEntities: true,
-        synchronize: false,
-        logging: configService.get<string>('NODE_ENV') === 'development',
-      }),
-    }),
+    PrismaModule,
     JwtModule.registerAsync({
       global: true,
       inject: [ConfigService],
@@ -37,6 +29,7 @@ import { VideosModule } from './modules/videos/videos.module';
         },
       }),
     }),
+    TenantsModule,
     HealthModule,
     InstagramModule,
     ConsultantsModule,
