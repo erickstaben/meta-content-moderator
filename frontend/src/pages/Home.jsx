@@ -7,7 +7,7 @@ export default function Home() {
     const redirectUri = import.meta.env.VITE_INSTAGRAM_REDIRECT_URI
       ? String(import.meta.env.VITE_INSTAGRAM_REDIRECT_URI)
       : `${window.location.origin}/auth/instagram/callback`;
-    const scope = 'instagram_business_basic,instagram_manage_contents';
+    const scope = 'instagram_business_basic';
 
     const params = new URLSearchParams({
       client_id: clientId,
@@ -16,7 +16,7 @@ export default function Home() {
       response_type: 'code',
     });
 
-    return `https://api.instagram.com/oauth/authorize?${params.toString()}`;
+    return `https://www.instagram.com/oauth/authorize?${params.toString()}`;
   }, []);
 
   return (

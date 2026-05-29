@@ -65,10 +65,13 @@ export class InstagramService {
     }
   }
 
-  async getUserMedia(userId: string, accessToken: string): Promise<InstagramMedia[]> {
+  async getUserMedia(
+    _userId: string,
+    accessToken: string,
+  ): Promise<InstagramMedia[]> {
     try {
       const response = await axios.get<{ data: InstagramMedia[] }>(
-        `https://graph.instagram.com/v18.0/${userId}/media`,
+        'https://graph.instagram.com/v18.0/me/media',
         {
           params: {
             fields: 'id,caption,timestamp,media_type,media_url,permalink',
