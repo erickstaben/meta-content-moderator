@@ -48,6 +48,81 @@
   gap: 12px;
 }
 
+.form {
+  display: grid;
+  gap: 12px;
+  max-width: 480px;
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9rem;
+  color: #374151;
+}
+
+.form input {
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+}
+
+.primary {
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 16px;
+  background: #0f7bf7;
+  color: #fff;
+  cursor: pointer;
+  width: fit-content;
+}
+
+.secondary {
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.inviteBox {
+  margin-top: 16px;
+  padding: 12px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+}
+
+.inviteUrl {
+  display: block;
+  word-break: break-all;
+  font-size: 0.85rem;
+  margin: 8px 0;
+}
+
+.muted {
+  color: #6b7280;
+  font-size: 0.9rem;
+}
+
+.status {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.statusActive {
+  color: #15803d;
+}
+
+.statusWarning {
+  color: #b45309;
+}
+
+.statusPending {
+  color: #6b7280;
+}
+
 .card {
   text-align: left;
   border: 1px solid #e5e7eb;
@@ -57,7 +132,13 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  cursor: pointer;
+}
+
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .card strong {
