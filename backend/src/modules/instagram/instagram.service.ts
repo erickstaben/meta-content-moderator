@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import {
   InstagramMedia,
+  InstagramTokenApiResponse,
   InstagramTokenResponse,
   InstagramUserInfo,
 } from './types/instagram.types';
@@ -20,7 +21,7 @@ export class InstagramService {
 
   async exchangeCodeForToken(code: string): Promise<InstagramTokenResponse> {
     try {
-      const response = await axios.post<InstagramTokenResponse>(
+      const response = await axios.post<InstagramTokenApiResponse>(
         'https://api.instagram.com/oauth/access_token',
         new URLSearchParams({
           client_id: this.configService.getOrThrow<string>('INSTAGRAM_CLIENT_ID'),
@@ -38,7 +39,11 @@ export class InstagramService {
         },
       );
 
-      return response.data;
+      const data = response.data;
+      return {
+        access_token: data.access_token,
+        user_id: String(data.user_id),
+      };
     } catch (error) {
       this.logger.error('Failed to exchange code for token', error);
       throw new BadGatewayException(
@@ -58,7 +63,11 @@ export class InstagramService {
           },
         },
       );
-      return response.data;
+      const data = response.data;
+      return {
+        id: String(data.id),
+        username: data.username,
+      };
     } catch (error) {
       this.logger.error('Failed to fetch Instagram user profile', error);
       throw new BadGatewayException('Failed to fetch Instagram profile data');

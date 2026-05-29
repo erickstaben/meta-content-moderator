@@ -44,12 +44,13 @@ export class ConsultantsService {
     instagramUserId: string,
     tenantId: string,
   ): Promise<ConsultantRecord | null> {
+    const externalUserId = String(instagramUserId);
     const connection = await this.prisma.socialConnection.findUnique({
       where: {
         tenantId_platform_externalUserId: {
           tenantId,
           platform: 'instagram',
-          externalUserId: instagramUserId,
+          externalUserId,
         },
       },
       include: { licensedProfile: true },
@@ -74,7 +75,8 @@ export class ConsultantsService {
     },
     tenantId: string,
   ): Promise<ConsultantRecord> {
-    const existing = await this.findByInstagramUserId(params.instagramUserId, tenantId);
+    const externalUserId = String(params.instagramUserId);
+    const existing = await this.findByInstagramUserId(externalUserId, tenantId);
 
     if (existing) {
       await this.prisma.socialConnection.updateMany({
@@ -82,7 +84,7 @@ export class ConsultantsService {
           tenantId,
           licensedProfileId: existing.id,
           platform: 'instagram',
-          externalUserId: params.instagramUserId,
+          externalUserId,
         },
         data: {
           username: params.instagramUsername,
@@ -102,7 +104,7 @@ export class ConsultantsService {
           create: {
             tenantId,
             platform: 'instagram',
-            externalUserId: params.instagramUserId,
+            externalUserId,
             username: params.instagramUsername,
             accessToken: params.accessToken,
             expiresAt: params.expiresAt,

@@ -46,6 +46,16 @@ describe('InstagramService', () => {
     expect(mockedAxios.post).toHaveBeenCalledTimes(1);
   });
 
+  it('should coerce numeric user_id from token response to string', async () => {
+    mockedAxios.post.mockResolvedValueOnce({
+      data: { access_token: 'token', user_id: 26991717183815400 },
+    } as never);
+
+    const result = await service.exchangeCodeForToken('code-value');
+
+    expect(result.user_id).toBe('26991717183815400');
+  });
+
   it('should fetch user media', async () => {
     mockedAxios.get.mockResolvedValueOnce({
       data: { data: [{ id: 'm1', media_type: 'VIDEO', timestamp: '2025-01-01' }] },

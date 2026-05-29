@@ -1,3 +1,8 @@
+export type InstagramTokenApiResponse = {
+  access_token: string;
+  user_id: string | number;
+};
+
 export type InstagramTokenResponse = {
   access_token: string;
   user_id: string;
