@@ -32,6 +32,26 @@ enum TenantCircuitState {
   HARD_LIMIT
 }
 
+enum IngestionEventSource {
+  WEBHOOK
+  SYNC
+}
+
+enum IngestionEventStatus {
+  RECEIVED
+  NORMALIZED
+  QUEUED
+  FAILED
+}
+
+enum QueueJobStatus {
+  RECEIVED
+  PREPARING
+  READY_FOR_ANALYSIS
+  FAILED_RETRYABLE
+  FAILED_FINAL
+}
+
 model Tenant {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   slug      String   @unique
@@ -44,6 +64,8 @@ model Tenant {
   apiKeys          TenantApiKey[]
   users            User[]
   profileInvites   ProfileInvite[]
+  ingestionEvents  IngestionEvent[]
+  queueJobs        QueueJob[]
 
   @@map("tenants")
 }
@@ -100,6 +122,8 @@ model LicensedProfile {
   mediaAssets       MediaAsset[]
   invites           ProfileInvite[]
   platformUser      User?
+  ingestionEvents   IngestionEvent[]
+  queueJobs         QueueJob[]
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -118,10 +142,12 @@ model SocialConnection {
   status            SocialConnectionStatus @default(ACTIVE)
   expiresAt         DateTime?              @map("expires_at") @db.Timestamptz(6)
   lastRefreshAt     DateTime?              @map("last_refresh_at") @db.Timestamptz(6)
+  lastSyncedAt      DateTime?              @map("last_synced_at") @db.Timestamptz(6)
   createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  licensedProfile LicensedProfile @relation(fields: [tenantId, licensedProfileId], references: [tenantId, id], onDelete: Cascade)
+  licensedProfile   LicensedProfile   @relation(fields: [tenantId, licensedProfileId], references: [tenantId, id], onDelete: Cascade)
+  ingestionEvents   IngestionEvent[]
 
   @@unique([tenantId, platform, externalUserId])
   @@index([tenantId, status])
@@ -172,4 +198,51 @@ model TenantApiKey {
 
   @@index([tenantId])
   @@map("tenant_api_keys")
+}
+
+model IngestionEvent {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId           String               @map("tenant_id") @db.Uuid
+  licensedProfileId  String?              @map("licensed_profile_id") @db.Uuid
+  socialConnectionId String?              @map("social_connection_id") @db.Uuid
+  source             IngestionEventSource
+  status             IngestionEventStatus @default(RECEIVED)
+  platform           String               @default("instagram")
+  externalEventId    String               @map("external_event_id")
+  externalMediaId    String?              @map("external_media_id")
+  idempotencyKey     String               @unique @map("idempotency_key")
+  rawPayload         Json                 @map("raw_payload")
+  normalizedPayload  Json?                @map("normalized_payload")
+  errorMessage       String?              @map("error_message")
+  receivedAt         DateTime             @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt        DateTime?            @map("processed_at") @db.Timestamptz(6)
+
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  licensedProfile   LicensedProfile?   @relation(fields: [tenantId, licensedProfileId], references: [tenantId, id], onDelete: SetNull)
+  socialConnection  SocialConnection?  @relation(fields: [socialConnectionId], references: [id], onDelete: SetNull)
+  queueJobs         QueueJob[]
+
+  @@index([tenantId, status, receivedAt])
+  @@index([tenantId, licensedProfileId])
+  @@map("ingestion_events")
+}
+
+model QueueJob {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String         @map("tenant_id") @db.Uuid
+  licensedProfileId String         @map("licensed_profile_id") @db.Uuid
+  ingestionEventId  String?        @map("ingestion_event_id") @db.Uuid
+  status            QueueJobStatus @default(RECEIVED)
+  attempts          Int            @default(0)
+  lastError         String?        @map("last_error")
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant           Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  licensedProfile  LicensedProfile @relation(fields: [tenantId, licensedProfileId], references: [tenantId, id], onDelete: Cascade)
+  ingestionEvent   IngestionEvent? @relation(fields: [ingestionEventId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, status])
+  @@index([ingestionEventId])
+  @@map("queue_jobs")
 }

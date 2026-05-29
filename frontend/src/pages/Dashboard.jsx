@@ -45,6 +45,8 @@ export default function Dashboard() {
   const [inviteeEmail, setInviteeEmail] = useState('');
   const [creating, setCreating] = useState(false);
   const [lastInviteUrl, setLastInviteUrl] = useState('');
+  const [ingestionEvents, setIngestionEvents] = useState([]);
+  const [syncing, setSyncing] = useState(false);
   const userEmail = localStorage.getItem('userEmail');
 
   const loadProfiles = useCallback(async () => {
@@ -63,9 +65,37 @@ export default function Dashboard() {
     }
   }, [navigate]);
 
+  const loadIngestionEvents = useCallback(async () => {
+    try {
+      const response = await api.get('/api/ingestion/events');
+      setIngestionEvents(response.data ?? []);
+    } catch (error) {
+      if (error.response?.status !== 401) {
+        console.error('Failed to load ingestion events', error);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     void loadProfiles();
-  }, [loadProfiles]);
+    void loadIngestionEvents();
+  }, [loadProfiles, loadIngestionEvents]);
+
+  async function handleTriggerSync() {
+    setSyncing(true);
+    try {
+      const { data } = await api.post('/api/ingestion/sync');
+      window.alert(
+        `Sync concluido: ${data.ingested} novos itens em ${data.connections} conexoes.`,
+      );
+      await loadIngestionEvents();
+    } catch (error) {
+      console.error('Sync failed', error);
+      window.alert('Falha ao sincronizar perfis Instagram.');
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   async function handleCreateProfile(event) {
     event.preventDefault();
@@ -207,6 +237,36 @@ export default function Dashboard() {
               Copiar link
             </button>
           </div>
+        )}
+      </section>
+
+      <section className={styles.section}>
+        <div className={styles.sectionHeader}>
+          <h2>Ingestao de conteudo</h2>
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled={syncing}
+            onClick={() => void handleTriggerSync()}
+          >
+            {syncing ? 'Sincronizando...' : 'Sincronizar Instagram agora'}
+          </button>
+        </div>
+        {ingestionEvents.length > 0 ? (
+          <ul className={styles.eventList}>
+            {ingestionEvents.slice(0, 8).map((event) => (
+              <li key={event.id}>
+                <span className={styles.badge}>{event.source}</span>
+                <span className={styles.badge}>{event.status}</span>
+                <span>{event.externalMediaId ?? event.id.slice(0, 8)}</span>
+                <small>{new Date(event.receivedAt).toLocaleString('pt-BR')}</small>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={styles.muted}>
+            Nenhum evento ingerido ainda. Conecte um perfil e execute a sincronizacao.
+          </p>
         )}
       </section>
 

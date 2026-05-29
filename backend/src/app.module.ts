@@ -8,6 +8,7 @@ import { QueueModule } from './infrastructure/queue/queue.module';
 import { StorageModule } from './infrastructure/storage/storage.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ConsultantsModule } from './modules/consultants/consultants.module';
+import { IngestionModule } from './modules/ingestion/ingestion.module';
 import { LicensedProfilesModule } from './modules/licensed-profiles/licensed-profiles.module';
 import { ProfileInvitesModule } from './modules/profile-invites/profile-invites.module';
 import { UsersModule } from './modules/users/users.module';
@@ -45,6 +46,7 @@ import { VideosModule } from './modules/videos/videos.module';
     ProfileInvitesModule,
     ConsultantsModule,
     LicensedProfilesModule,
+    IngestionModule,
     AuthModule,
     VideosModule,
   ],

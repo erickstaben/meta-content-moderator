@@ -18,6 +18,8 @@ export const envSchema = z.object({
   INSTAGRAM_CLIENT_ID: z.string().min(1),
   INSTAGRAM_CLIENT_SECRET: z.string().min(1),
   INSTAGRAM_REDIRECT_URI: z.string().url(),
+  META_WEBHOOK_VERIFY_TOKEN: z.string().min(1).optional(),
+  INGESTION_SYNC_ENABLED: z.enum(['true', 'false']).default('true'),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

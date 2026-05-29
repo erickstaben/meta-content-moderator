@@ -1,0 +1,28 @@
+import { Module } from '@nestjs/common';
+import { QueueModule } from '../../infrastructure/queue/queue.module';
+import { AuthJwtModule } from '../auth/auth-jwt.module';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { ConsultantsModule } from '../consultants/consultants.module';
+import { InstagramModule } from '../instagram/instagram.module';
+import { IngestionBootstrapService } from './ingestion-bootstrap.service';
+import { IngestionController } from './ingestion.controller';
+import { IngestionNormalizerService } from './ingestion-normalizer.service';
+import { IngestionProcessor } from './ingestion.processor';
+import { IngestionService } from './ingestion.service';
+import { MediaPreparationProcessor } from './media-preparation.processor';
+import { MetaWebhookController } from './meta-webhook.controller';
+
+@Module({
+  imports: [QueueModule, InstagramModule, ConsultantsModule, AuthJwtModule],
+  controllers: [MetaWebhookController, IngestionController],
+  providers: [
+    IngestionService,
+    IngestionNormalizerService,
+    IngestionProcessor,
+    MediaPreparationProcessor,
+    IngestionBootstrapService,
+    RolesGuard,
+  ],
+  exports: [IngestionService],
+})
+export class IngestionModule {}
