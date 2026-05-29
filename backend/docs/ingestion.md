@@ -13,7 +13,14 @@
 
 1. **Evento** (`IngestionEvent`) — idempotência por `tenantId:platform:externalEventId`
 2. **Fila `ingestion`** — normaliza, upsert `MediaAsset`, cria `QueueJob`
-3. **Fila `media-preparation`** — placeholder (próxima fase: download + MinIO + `analysis-dispatch`)
+3. **Fila `media-preparation`** — download da URL Instagram → upload MinIO (`storageKey`) → publica em `analysis-dispatch`
+4. **Fila `analysis-dispatch`** — contrato `AnalysisDispatchMessageV1` (consumidor externo ou stub interno até o serviço de análise existir)
+
+## Object storage
+
+Chave S3: `{tenantId}/{licensedProfileId}/{externalMediaId}.{ext}`
+
+Campos em `media_assets`: `storageKey`, `mediaType`, `downloadedAt`
 
 ## Sync periódico
 

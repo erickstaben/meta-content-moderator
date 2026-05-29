@@ -159,8 +159,10 @@ model MediaAsset {
   tenantId          String    @map("tenant_id") @db.Uuid
   licensedProfileId String    @map("licensed_profile_id") @db.Uuid
   externalMediaId   String    @map("external_media_id")
+  mediaType         String?   @map("media_type")
   title             String?
   sourceUrl         String?   @map("source_url")
+  storageKey        String?   @map("storage_key")
   localFilePath     String?   @map("local_file_path")
   downloadedAt      DateTime? @map("downloaded_at") @db.Timestamptz(6)
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)

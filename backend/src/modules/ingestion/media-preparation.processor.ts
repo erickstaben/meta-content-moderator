@@ -4,6 +4,7 @@ import { QueueJobStatus } from '@prisma/client';
 import { Job } from 'bullmq';
 import { QUEUE_NAMES } from '../../infrastructure/queue/queue.constants';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { MediaPreparationService } from './media-preparation.service';
 
 export type MediaPreparationJobData = {
   queueJobId: string;
@@ -13,14 +14,16 @@ export type MediaPreparationJobData = {
 export class MediaPreparationProcessor extends WorkerHost {
   private readonly logger = new Logger(MediaPreparationProcessor.name);
 
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mediaPreparationService: MediaPreparationService,
+  ) {
     super();
   }
 
-  async process(job: Job<MediaPreparationJobData>): Promise<{ status: string }> {
+  async process(job: Job<MediaPreparationJobData>): Promise<{ status: string; storageKey?: string }> {
     const queueJob = await this.prisma.queueJob.findUnique({
       where: { id: job.data.queueJobId },
-      include: { ingestionEvent: true },
     });
 
     if (!queueJob) {
@@ -33,27 +36,26 @@ export class MediaPreparationProcessor extends WorkerHost {
         data: { status: QueueJobStatus.PREPARING, attempts: { increment: 1 } },
       });
 
-      // Next phase: download media, upload MinIO, enqueue analysis-dispatch.
-      this.logger.log(
-        `Media preparation placeholder for job ${queueJob.id} (event ${queueJob.ingestionEventId})`,
-      );
+      const result = await this.mediaPreparationService.prepare(job.data.queueJobId);
 
-      await this.prisma.queueJob.update({
-        where: { id: queueJob.id },
-        data: { status: QueueJobStatus.READY_FOR_ANALYSIS },
-      });
-
-      return { status: QueueJobStatus.READY_FOR_ANALYSIS };
+      return {
+        status: QueueJobStatus.READY_FOR_ANALYSIS,
+        storageKey: result.storageKey,
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Media preparation failed';
+      const attempts = queueJob.attempts + 1;
+      const isFinal = attempts >= 3;
+
       await this.prisma.queueJob.update({
         where: { id: queueJob.id },
         data: {
-          status: QueueJobStatus.FAILED_RETRYABLE,
+          status: isFinal ? QueueJobStatus.FAILED_FINAL : QueueJobStatus.FAILED_RETRYABLE,
           lastError: message,
-          attempts: { increment: 1 },
         },
       });
+
+      this.logger.error(`Media preparation failed for ${queueJob.id}: ${message}`);
       throw error;
     }
   }

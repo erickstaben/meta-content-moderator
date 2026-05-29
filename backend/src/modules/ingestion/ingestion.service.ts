@@ -16,6 +16,7 @@ import { InstagramService } from '../instagram/instagram.service';
 import { InstagramMedia } from '../instagram/types/instagram.types';
 import { IngestionNormalizerService } from './ingestion-normalizer.service';
 import { INGESTION_JOB_NAMES } from './ingestion-queue.types';
+import { NormalizedSocialEvent } from './types/normalized-social-event';
 
 @Injectable()
 export class IngestionService {
@@ -159,10 +160,12 @@ export class IngestionService {
           tenantId: event.tenantId,
           licensedProfileId: event.licensedProfileId,
           externalMediaId: normalized.externalMediaId,
+          mediaType: normalized.mediaType,
           title: normalized.caption ?? undefined,
           sourceUrl: normalized.sourceUrl ?? undefined,
         },
         update: {
+          mediaType: normalized.mediaType,
           title: normalized.caption ?? undefined,
           sourceUrl: normalized.sourceUrl ?? undefined,
         },
@@ -291,13 +294,9 @@ export class IngestionService {
     normalizedPayload: Prisma.JsonValue | null;
     rawPayload: Prisma.JsonValue;
     externalMediaId: string | null;
-  }) {
+  }): NormalizedSocialEvent {
     if (event.normalizedPayload && typeof event.normalizedPayload === 'object') {
-      return event.normalizedPayload as {
-        externalMediaId: string;
-        caption?: string | null;
-        sourceUrl?: string | null;
-      };
+      return event.normalizedPayload as unknown as NormalizedSocialEvent;
     }
 
     const raw = event.rawPayload as InstagramMedia;
