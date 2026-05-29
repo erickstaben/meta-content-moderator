@@ -1,5 +1,16 @@
 # Backend - Instagram Downloader API
 
+
+## Local infrastructure (Docker)
+
+From repository root:
+
+```bash
+docker compose up -d
+```
+
+Services: Postgres (`5434`), Redis (`6379`), MinIO API (`9000`) and console (`9001`).
+
 ## Run locally
 
 ```bash
@@ -39,6 +50,12 @@ Swagger:
 - `FRONTEND_URL`
 - `CORS_ORIGIN`
 - `DEFAULT_TENANT_SLUG`
+- `REDIS_URL`
+- `S3_ENDPOINT`
+- `S3_BUCKET`
+- `S3_ACCESS_KEY`
+- `S3_SECRET_KEY`
+- `S3_REGION`
 
 
 ## Database (Prisma)

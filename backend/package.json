@@ -21,6 +21,8 @@
   "keywords": [],
   "author": "",
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1056.0",
+    "@nestjs/bullmq": "^11.0.4",
     "@nestjs/common": "^11.1.24",
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.1.24",
@@ -30,6 +32,7 @@
     "@nestjs/swagger": "^11.2.3",
     "@prisma/client": "^6.19.3",
     "axios": "^1.16.1",
+    "bullmq": "^5.77.6",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "dotenv": "^17.2.3",

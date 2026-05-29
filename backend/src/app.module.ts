@@ -3,6 +3,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { envSchema } from './config/env.validation';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
+import { QueueModule } from './infrastructure/queue/queue.module';
+import { StorageModule } from './infrastructure/storage/storage.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ConsultantsModule } from './modules/consultants/consultants.module';
 import { HealthModule } from './modules/health/health.module';
@@ -18,6 +20,8 @@ import { VideosModule } from './modules/videos/videos.module';
       validate: (env) => envSchema.parse(env),
     }),
     PrismaModule,
+    QueueModule,
+    StorageModule,
     JwtModule.registerAsync({
       global: true,
       inject: [ConfigService],
