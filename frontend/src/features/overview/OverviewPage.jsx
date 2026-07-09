@@ -1,97 +1,94 @@
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { api } from '../../lib/api';
-import { connectionLabel, connectionTone } from '../../lib/profile-utils';
+import { fetchProfiles } from '../../api/profiles';
+import { fetchIngestionEvents, fetchIngestionStats } from '../../api/ingestion';
 import Card from '../../components/ui/Card';
 import EmptyState from '../../components/ui/EmptyState';
 import MetricCard from '../../components/ui/MetricCard';
 import PageHeader from '../../components/ui/PageHeader';
 import StatusBadge from '../../components/ui/StatusBadge';
+import { connectionLabel, connectionTone, profileTitle } from '../../lib/status';
 import styles from './OverviewPage.module.css';
 
 export default function OverviewPage() {
-  const [profiles, setProfiles] = useState([]);
-  const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { data: profilesData, isLoading: profilesLoading } = useQuery({
+    queryKey: ['profiles', '', 1],
+    queryFn: () => fetchProfiles({ page: 1, pageSize: 100 }),
+  });
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const [profilesRes, eventsRes] = await Promise.all([
-          api.get('/api/licensed-profiles'),
-          api.get('/api/ingestion/events'),
-        ]);
-        setProfiles(profilesRes.data ?? []);
-        setEvents(eventsRes.data ?? []);
-      } catch (error) {
-        console.error('Failed to load overview', error);
-      } finally {
-        setLoading(false);
-      }
-    }
+  const { data: events = [] } = useQuery({
+    queryKey: ['ingestion', 'events'],
+    queryFn: fetchIngestionEvents,
+  });
 
-    void load();
-  }, []);
+  const { data: stats } = useQuery({
+    queryKey: ['ingestion', 'stats'],
+    queryFn: fetchIngestionStats,
+  });
 
+  const profiles = profilesData?.items ?? [];
   const connected = profiles.filter((p) => p.socialConnections?.[0]?.status === 'ACTIVE').length;
-  const pending = profiles.filter((p) => !p.socialConnections?.[0]).length;
+  const disabled = profiles.filter((p) => p.disabledAt).length;
   const queuedEvents = events.filter((e) => e.status === 'QUEUED').length;
+  const jobCount =
+    stats?.jobs?.reduce((sum, g) => {
+      const c = typeof g._count === 'number' ? g._count : g._count?._all ?? 0;
+      return sum + c;
+    }, 0) ?? 0;
 
   return (
     <>
       <PageHeader
-        title="Visao geral"
-        description="Resumo da monitoria de conteudo da marca: perfis, conexoes Instagram e ingestao."
+        title="Visão geral"
+        description="Resumo da monitoria de conteúdo da marca."
       />
 
       <div className={styles.metrics}>
-        <MetricCard label="Perfis cadastrados" value={loading ? '—' : profiles.length} />
-        <MetricCard
-          label="Instagram conectado"
-          value={loading ? '—' : connected}
-          tone="accent"
-        />
-        <MetricCard label="Aguardando autorizacao" value={loading ? '—' : pending} />
-        <MetricCard label="Eventos em fila" value={loading ? '—' : queuedEvents} />
+        <MetricCard label="Licenciados" value={profilesLoading ? '—' : profilesData?.total ?? 0} />
+        <MetricCard label="Instagram activo" value={profilesLoading ? '—' : connected} tone="accent" />
+        <MetricCard label="Desabilitados" value={profilesLoading ? '—' : disabled} />
+        <MetricCard label="Eventos em fila" value={queuedEvents} />
+        <MetricCard label="Jobs" value={jobCount} />
+        <MetricCard label="Alertas pendentes" value={stats?.pendingAlerts ?? 0} />
       </div>
 
       <div className={styles.grid}>
-        <Card
-          title="Acoes rapidas"
-          actions={
-            <Link to="/dashboard/ingestion" className={styles.inlineLink}>
-              Ir para ingestao
-            </Link>
-          }
-        >
+        <Card title="Ações rápidas">
           <div className={styles.quickActions}>
+            <Link to="/dashboard/profiles?action=new" className={styles.quickLink}>
+              Novo licenciado
+            </Link>
             <Link to="/dashboard/profiles" className={styles.quickLink}>
-              Cadastrar terceiro e enviar convite
+              Pesquisar licenciados
             </Link>
             <Link to="/dashboard/ingestion" className={styles.quickLink}>
-              Sincronizar posts do Instagram
+              Sincronizar Instagram
+            </Link>
+            <Link to="/dashboard/alerts" className={styles.quickLink}>
+              Ver alertas
             </Link>
           </div>
         </Card>
 
-        <Card title="Perfis recentes">
-          {loading ? (
-            <p className={styles.muted}>Carregando...</p>
+        <Card title="Licenciados recentes">
+          {profilesLoading ? (
+            <p className={styles.muted}>A carregar...</p>
           ) : profiles.length === 0 ? (
             <EmptyState
-              title="Nenhum perfil ainda"
-              description="Cadastre o primeiro terceiro para iniciar a monitoria."
+              title="Nenhum perfil"
               action={
-                <Link to="/dashboard/profiles" className={styles.primaryLink}>
-                  Cadastrar perfil
+                <Link to="/dashboard/profiles?action=new" className={styles.primaryLink}>
+                  Cadastrar
                 </Link>
               }
             />
           ) : (
             <ul className={styles.list}>
-              {profiles.slice(0, 5).map((profile) => (
+              {profiles.slice(0, 6).map((profile) => (
                 <li key={profile.id}>
-                  <strong>@{profile.displayName ?? profile.id.slice(0, 8)}</strong>
+                  <Link to={`/dashboard/profiles/${profile.id}`} className={styles.profileLink}>
+                    @{profileTitle(profile)}
+                  </Link>
                   <StatusBadge tone={connectionTone(profile)}>
                     {connectionLabel(profile)}
                   </StatusBadge>

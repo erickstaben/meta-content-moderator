@@ -1,137 +1,260 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { api } from '../../lib/api';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Plus } from 'lucide-react';
+import {
+  createProfile,
+  deleteProfile,
+  fetchProfiles,
+  resendInvite,
+  updateProfile,
+} from '../../api/profiles';
+import Button from '../../components/ui/Button';
+import Card from '../../components/ui/Card';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import DataTable from '../../components/ui/DataTable';
+import DropdownMenu from '../../components/ui/DropdownMenu';
+import Modal from '../../components/ui/Modal';
+import PageHeader from '../../components/ui/PageHeader';
+import SearchInput from '../../components/ui/SearchInput';
+import StatusBadge from '../../components/ui/StatusBadge';
+import { useToast } from '../../components/ui/Toast';
 import {
   buildInviteUrl,
   connectionLabel,
   connectionTone,
   profileTitle,
-} from '../../lib/profile-utils';
-import Button from '../../components/ui/Button';
-import Card from '../../components/ui/Card';
-import EmptyState from '../../components/ui/EmptyState';
-import PageHeader from '../../components/ui/PageHeader';
-import StatusBadge from '../../components/ui/StatusBadge';
+} from '../../lib/status';
+import { formatDate } from '../../lib/format';
 import styles from './ProfilesPage.module.css';
 
 export default function ProfilesPage() {
   const navigate = useNavigate();
-  const [profiles, setProfiles] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedProfileId, setSelectedProfileId] = useState('');
-  const [posts, setPosts] = useState([]);
-  const [loadingPosts, setLoadingPosts] = useState(false);
-  const [downloadingId, setDownloadingId] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
+  const toast = useToast();
+
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [createOpen, setCreateOpen] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [inviteeEmail, setInviteeEmail] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [lastInviteUrl, setLastInviteUrl] = useState('');
-
-  const loadProfiles = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await api.get('/api/licensed-profiles');
-      setProfiles(response.data ?? []);
-    } catch (error) {
-      if (error.response?.status === 401) {
-        navigate('/login', { replace: true });
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [navigate]);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   useEffect(() => {
-    void loadProfiles();
-  }, [loadProfiles]);
+    const t = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(t);
+  }, [search]);
 
-  async function handleCreateProfile(event) {
-    event.preventDefault();
-    setCreating(true);
-    setLastInviteUrl('');
-    try {
-      const { data } = await api.post('/api/licensed-profiles', {
-        displayName: displayName.trim(),
-        inviteeEmail: inviteeEmail.trim() || undefined,
-      });
-      setLastInviteUrl(data.invite?.inviteUrl ?? '');
+  useEffect(() => {
+    if (searchParams.get('action') === 'new') {
+      setCreateOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['profiles', debouncedSearch, page],
+    queryFn: () =>
+      fetchProfiles({ search: debouncedSearch || undefined, page, pageSize: 20 }),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: createProfile,
+    onSuccess: (result) => {
+      toast.success('Perfil criado. Convite gerado.');
+      void navigator.clipboard.writeText(result.invite.inviteUrl);
+      setCreateOpen(false);
       setDisplayName('');
       setInviteeEmail('');
-      await loadProfiles();
-    } catch {
-      window.alert('Nao foi possivel cadastrar o perfil.');
-    } finally {
-      setCreating(false);
-    }
-  }
+      queryClient.invalidateQueries({ queryKey: ['profiles'] });
+    },
+    onError: () => toast.error('Falha ao criar perfil.'),
+  });
 
-  async function handleCopyInvite(token) {
-    const url = buildInviteUrl(token);
-    try {
-      await navigator.clipboard.writeText(url);
-      window.alert('Link copiado.');
-    } catch {
-      window.prompt('Copie o link:', url);
-    }
-  }
+  const disableMutation = useMutation({
+    mutationFn: ({ id, disabled }) => updateProfile(id, { disabled }),
+    onSuccess: () => {
+      toast.success('Estado do perfil atualizado.');
+      queryClient.invalidateQueries({ queryKey: ['profiles'] });
+    },
+    onError: () => toast.error('Falha ao atualizar perfil.'),
+  });
 
-  async function handleSelectProfile(profileId) {
-    const profile = profiles.find((p) => p.id === profileId);
-    if (profile?.socialConnections?.[0]?.status !== 'ACTIVE') {
-      window.alert('Este perfil ainda nao autorizou o Instagram.');
-      return;
-    }
-    setSelectedProfileId(profileId);
-    setLoadingPosts(true);
-    try {
-      const response = await api.get(`/api/consultants/${profileId}/posts`);
-      setPosts(response.data ?? []);
-    } catch {
-      setPosts([]);
-    } finally {
-      setLoadingPosts(false);
-    }
-  }
+  const deleteMutation = useMutation({
+    mutationFn: deleteProfile,
+    onSuccess: () => {
+      toast.success('Perfil removido.');
+      setDeleteTarget(null);
+      queryClient.invalidateQueries({ queryKey: ['profiles'] });
+    },
+    onError: () => toast.error('Falha ao remover perfil.'),
+  });
 
-  async function handleDownloadVideo(videoId) {
-    setDownloadingId(videoId);
-    try {
-      const response = await api.post(
-        '/api/videos/download-stream',
-        { videoId, consultantId: selectedProfileId },
-        { responseType: 'blob' },
-      );
-      const fileUrl = URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = fileUrl;
-      link.download = `video_${videoId}.mp4`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(fileUrl);
-    } catch {
-      window.alert('Nao foi possivel baixar o video.');
-    } finally {
-      setDownloadingId('');
-    }
-  }
+  const resendMutation = useMutation({
+    mutationFn: resendInvite,
+    onSuccess: (result) => {
+      void navigator.clipboard.writeText(result.invite.inviteUrl);
+      toast.success('Novo convite copiado para a área de transferência.');
+    },
+    onError: () => toast.error('Falha ao reenviar convite.'),
+  });
+
+  const items = data?.items ?? [];
 
   return (
     <>
       <PageHeader
-        title="Perfis licenciados"
-        description="Cadastre terceiros (consultores/influenciadores) e envie o convite para autorizar o Instagram."
+        title="Licenciados"
+        description="Pesquise, acompanhe e gira os perfis monitorizados da marca."
+        actions={
+          <Button variant="primary" onClick={() => setCreateOpen(true)}>
+            <Plus size={18} style={{ marginRight: 6, verticalAlign: 'middle' }} />
+            Novo licenciado
+          </Button>
+        }
       />
 
-      <Card title="Cadastrar terceiro">
-        <form className={styles.form} onSubmit={handleCreateProfile}>
+      <Card>
+        <div className={styles.toolbar}>
+          <SearchInput
+            value={search}
+            onChange={(v) => {
+              setSearch(v);
+              setPage(1);
+            }}
+            placeholder="Pesquisar por nome ou @instagram..."
+          />
+          {data?.total != null && (
+            <span className={styles.count}>{data.total} perfil(is)</span>
+          )}
+        </div>
+
+        <DataTable
+          loading={isLoading}
+          error={error ? 'Não foi possível carregar os perfis.' : null}
+          onRetry={() => void refetch()}
+          emptyTitle="Nenhum licenciado"
+          emptyDescription="Cadastre o primeiro terceiro para iniciar a monitoria."
+          emptyAction={
+            <Button variant="primary" onClick={() => setCreateOpen(true)}>
+              Novo licenciado
+            </Button>
+          }
+          columns={[
+            { key: 'name', header: 'Perfil', width: '1.2fr', render: (row) => (
+              <button
+                type="button"
+                className={styles.nameLink}
+                onClick={() => navigate(`/dashboard/profiles/${row.id}`)}
+              >
+                @{profileTitle(row)}
+              </button>
+            )},
+            { key: 'status', header: 'Estado', width: '160px', render: (row) => (
+              <StatusBadge tone={connectionTone(row)}>{connectionLabel(row)}</StatusBadge>
+            )},
+            { key: 'email', header: 'Email convite', width: '1fr', render: (row) => (
+              <span className={styles.muted}>{row.inviteeEmail ?? '—'}</span>
+            )},
+            { key: 'created', header: 'Cadastro', width: '140px', render: (row) => (
+              <span className={styles.muted}>{formatDate(row.createdAt)}</span>
+            )},
+            { key: 'actions', header: '', width: '48px', render: (row) => (
+              <DropdownMenu
+                items={[
+                  {
+                    label: 'Ver detalhe',
+                    onClick: () => navigate(`/dashboard/profiles/${row.id}`),
+                  },
+                  ...(row.invites?.[0]
+                    ? [{
+                        label: 'Copiar convite',
+                        onClick: () => {
+                          void navigator.clipboard.writeText(
+                            buildInviteUrl(row.invites[0].token),
+                          );
+                          toast.success('Link copiado.');
+                        },
+                      }]
+                    : []),
+                  {
+                    label: 'Reenviar convite',
+                    disabled: !!row.socialConnections?.[0],
+                    onClick: () => resendMutation.mutate(row.id),
+                  },
+                  {
+                    label: row.disabledAt ? 'Reativar' : 'Desabilitar',
+                    onClick: () =>
+                      disableMutation.mutate({ id: row.id, disabled: !row.disabledAt }),
+                  },
+                  {
+                    label: 'Remover',
+                    danger: true,
+                    onClick: () => setDeleteTarget(row),
+                  },
+                ]}
+              />
+            )},
+          ]}
+          rows={items}
+        />
+
+        {data && data.totalPages > 1 && (
+          <div className={styles.pagination}>
+            <Button
+              variant="secondary"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => p - 1)}
+            >
+              Anterior
+            </Button>
+            <span>
+              Página {page} de {data.totalPages}
+            </span>
+            <Button
+              variant="secondary"
+              disabled={page >= data.totalPages}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Seguinte
+            </Button>
+          </div>
+        )}
+      </Card>
+
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Novo licenciado"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCreateOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!displayName.trim() || createMutation.isPending}
+              onClick={() =>
+                createMutation.mutate({
+                  displayName: displayName.trim(),
+                  inviteeEmail: inviteeEmail.trim() || undefined,
+                })
+              }
+            >
+              {createMutation.isPending ? 'A criar...' : 'Criar e gerar convite'}
+            </Button>
+          </>
+        }
+      >
+        <div className={styles.form}>
           <label>
-            Nome / identificacao
+            Nome / identificador
             <input
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="Ex.: Consultor Joao"
-              required
+              placeholder="ex: @influencer_nome"
             />
           </label>
           <label>
@@ -140,102 +263,22 @@ export default function ProfilesPage() {
               type="email"
               value={inviteeEmail}
               onChange={(e) => setInviteeEmail(e.target.value)}
-              placeholder="joao@example.com"
+              placeholder="email@exemplo.com"
             />
           </label>
-          <Button type="submit" disabled={creating}>
-            {creating ? 'Cadastrando...' : 'Cadastrar e gerar convite'}
-          </Button>
-        </form>
-        {lastInviteUrl && (
-          <div className={styles.inviteBox}>
-            <p>Convite gerado:</p>
-            <code>{lastInviteUrl}</code>
-            <Button variant="secondary" onClick={() => void navigator.clipboard.writeText(lastInviteUrl)}>
-              Copiar link
-            </Button>
-          </div>
-        )}
-      </Card>
+        </div>
+      </Modal>
 
-      <Card title="Perfis monitorados" className={styles.spaced}>
-        {loading ? (
-          <p className={styles.muted}>Carregando...</p>
-        ) : profiles.length === 0 ? (
-          <EmptyState title="Nenhum perfil" description="Cadastre o primeiro terceiro acima." />
-        ) : (
-          <div className={styles.grid}>
-            {profiles.map((profile) => {
-              const pendingInvite = profile.invites?.[0];
-              const isActive = profile.socialConnections?.[0]?.status === 'ACTIVE';
-              return (
-                <article
-                  key={profile.id}
-                  className={`${styles.profileCard} ${
-                    selectedProfileId === profile.id ? styles.selected : ''
-                  }`}
-                >
-                  <div className={styles.profileHeader}>
-                    <strong>@{profileTitle(profile)}</strong>
-                    <StatusBadge tone={connectionTone(profile)}>
-                      {connectionLabel(profile)}
-                    </StatusBadge>
-                  </div>
-                  {profile.inviteeEmail && (
-                    <span className={styles.muted}>{profile.inviteeEmail}</span>
-                  )}
-                  <div className={styles.actions}>
-                    {pendingInvite?.token && (
-                      <Button
-                        variant="secondary"
-                        onClick={() => handleCopyInvite(pendingInvite.token)}
-                      >
-                        Copiar convite
-                      </Button>
-                    )}
-                    {isActive && (
-                      <Button variant="primary" onClick={() => handleSelectProfile(profile.id)}>
-                        Ver posts
-                      </Button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </Card>
-
-      {selectedProfileId && (
-        <Card title="Posts do perfil" className={styles.spaced}>
-          {loadingPosts ? (
-            <p className={styles.muted}>Carregando posts...</p>
-          ) : posts.length === 0 ? (
-            <EmptyState title="Sem posts" description="Nenhum post retornado pela API." />
-          ) : (
-            <ul className={styles.posts}>
-              {posts.map((post) => (
-                <li key={post.id} className={styles.post}>
-                  <div>
-                    <p>{post.caption || 'Sem legenda'}</p>
-                    <small>{new Date(post.timestamp).toLocaleDateString('pt-BR')}</small>
-                    <StatusBadge tone="info">{post.media_type}</StatusBadge>
-                  </div>
-                  {post.media_type === 'VIDEO' && (
-                    <Button
-                      variant="secondary"
-                      disabled={downloadingId === post.id}
-                      onClick={() => handleDownloadVideo(post.id)}
-                    >
-                      {downloadingId === post.id ? 'Baixando...' : 'Baixar MP4'}
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      )}
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => deleteMutation.mutate(deleteTarget.id)}
+        title="Remover licenciado"
+        message={`Tem a certeza que deseja remover @${profileTitle(deleteTarget ?? {})}? Esta ação é irreversível e apaga o histórico associado.`}
+        confirmLabel="Remover"
+        danger
+        loading={deleteMutation.isPending}
+      />
     </>
   );
 }
