@@ -9,9 +9,11 @@ import {
   SocialConnectionStatus,
 } from '@prisma/client';
 import { Queue } from 'bullmq';
+import { TenantGuardrailsService } from '../../common/guardrails/tenant-guardrails.service';
 import { QUEUE_NAMES } from '../../infrastructure/queue/queue.constants';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { ConsultantsService } from '../consultants/consultants.service';
+import { InstagramRateLimitService } from '../instagram/instagram-rate-limit.service';
 import { InstagramService } from '../instagram/instagram.service';
 import { InstagramMedia } from '../instagram/types/instagram.types';
 import { IngestionNormalizerService } from './ingestion-normalizer.service';
@@ -26,7 +28,9 @@ export class IngestionService {
     private readonly prisma: PrismaService,
     private readonly normalizer: IngestionNormalizerService,
     private readonly instagramService: InstagramService,
+    private readonly instagramRateLimit: InstagramRateLimitService,
     private readonly consultantsService: ConsultantsService,
+    private readonly tenantGuardrails: TenantGuardrailsService,
     @InjectQueue(QUEUE_NAMES.INGESTION) private readonly ingestionQueue: Queue,
     @InjectQueue(QUEUE_NAMES.MEDIA_PREPARATION)
     private readonly mediaPreparationQueue: Queue,
@@ -67,9 +71,14 @@ export class IngestionService {
   async syncConnection(socialConnectionId: string): Promise<{ ingested: number }> {
     const connection = await this.prisma.socialConnection.findUnique({
       where: { id: socialConnectionId },
+      include: { licensedProfile: { select: { disabledAt: true } } },
     });
 
-    if (!connection || connection.status !== SocialConnectionStatus.ACTIVE) {
+    if (
+      !connection ||
+      connection.status !== SocialConnectionStatus.ACTIVE ||
+      connection.licensedProfile.disabledAt
+    ) {
       return { ingested: 0 };
     }
 
@@ -79,6 +88,7 @@ export class IngestionService {
       return { ingested: 0 };
     }
 
+    this.instagramRateLimit.assertAllowed(fresh.tenantId);
     const mediaList = await this.instagramService.getUserMedia(
       fresh.externalUserId,
       fresh.accessToken,
@@ -110,9 +120,17 @@ export class IngestionService {
     return { ingested };
   }
 
-  async syncAllActiveConnections(): Promise<{ connections: number; ingested: number }> {
+  async syncAllActiveConnections(licensedProfileId?: string): Promise<{
+    connections: number;
+    ingested: number;
+  }> {
     const connections = await this.prisma.socialConnection.findMany({
-      where: { platform: 'instagram', status: SocialConnectionStatus.ACTIVE },
+      where: {
+        platform: 'instagram',
+        status: SocialConnectionStatus.ACTIVE,
+        licensedProfile: { disabledAt: null },
+        ...(licensedProfileId ? { licensedProfileId } : {}),
+      },
       select: { id: true },
     });
 
@@ -123,6 +141,13 @@ export class IngestionService {
     }
 
     return { connections: connections.length, ingested };
+  }
+
+  async syncLicensedProfile(licensedProfileId: string): Promise<{
+    connections: number;
+    ingested: number;
+  }> {
+    return this.syncAllActiveConnections(licensedProfileId);
   }
 
   async processIngestionEvent(ingestionEventId: string): Promise<void> {
@@ -149,7 +174,7 @@ export class IngestionService {
         },
       });
 
-      await this.prisma.mediaAsset.upsert({
+      const mediaAsset = await this.prisma.mediaAsset.upsert({
         where: {
           tenantId_externalMediaId: {
             tenantId: event.tenantId,
@@ -176,6 +201,7 @@ export class IngestionService {
           tenantId: event.tenantId,
           licensedProfileId: event.licensedProfileId,
           ingestionEventId: event.id,
+          mediaAssetId: mediaAsset.id,
           status: QueueJobStatus.RECEIVED,
         },
       });
@@ -191,7 +217,7 @@ export class IngestionService {
       await this.mediaPreparationQueue.add(
         'prepare-media',
         { queueJobId: queueJob.id },
-        { jobId: `prep:${queueJob.id}` },
+        { jobId: `prep-${queueJob.id}` },
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown processing error';
@@ -243,6 +269,16 @@ export class IngestionService {
     media?: InstagramMedia;
     externalUserId?: string;
   }): Promise<boolean> {
+    const profile = await this.prisma.licensedProfile.findFirst({
+      where: { id: params.licensedProfileId, tenantId: params.tenantId },
+      select: { disabledAt: true },
+    });
+    if (!profile || profile.disabledAt) {
+      return false;
+    }
+
+    await this.tenantGuardrails.assertIngestionAllowed(params.tenantId);
+
     const idempotencyKey = this.normalizer.buildIdempotencyKey(
       params.tenantId,
       'instagram',
@@ -284,7 +320,7 @@ export class IngestionService {
     await this.ingestionQueue.add(
       INGESTION_JOB_NAMES.PROCESS_EVENT,
       { name: INGESTION_JOB_NAMES.PROCESS_EVENT, ingestionEventId: event.id },
-      { jobId: `ingest:${event.id}` },
+      { jobId: `ingest-${event.id}` },
     );
 
     return true;
@@ -322,6 +358,7 @@ export class IngestionService {
         platform: 'instagram',
         externalUserId: String(externalUserId),
         status: SocialConnectionStatus.ACTIVE,
+        licensedProfile: { disabledAt: null },
       },
     });
   }

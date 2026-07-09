@@ -128,7 +128,7 @@ export class MediaPreparationService {
     };
 
     await this.analysisDispatchQueue.add('dispatch-analysis', message, {
-      jobId: `analysis:${queueJob.id}`,
+      jobId: `analysis-${queueJob.id}`,
       removeOnComplete: 500,
       removeOnFail: 1000,
     });
