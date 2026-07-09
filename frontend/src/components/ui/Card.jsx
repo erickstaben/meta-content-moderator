@@ -1,8 +1,8 @@
 import styles from './Card.module.css';
 
-export default function Card({ title, actions, children, className = '' }) {
+export default function Card({ title, actions, children, className = '', style }) {
   return (
-    <section className={`${styles.card} ${className}`}>
+    <section className={`${styles.card} ${className}`} style={style}>
       {(title || actions) && (
         <header className={styles.header}>
           {title ? <h2 className={styles.title}>{title}</h2> : <span />}
