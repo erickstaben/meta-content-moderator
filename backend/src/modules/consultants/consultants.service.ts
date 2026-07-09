@@ -184,10 +184,15 @@ export class ConsultantsService {
   }
 
   async getPostsFromInstagram(consultantId: string) {
-    const consultant = await this.findOne(consultantId);
+    const tenantId = this.tenantContextService.getTenantId();
+    const connection = await this.getInstagramConnection(consultantId, tenantId);
+    if (!connection) {
+      throw new NotFoundException('Instagram connection not found');
+    }
+    const fresh = await this.ensureInstagramTokenFresh(connection);
     return this.instagramService.getUserMedia(
-      consultant.instagram_user_id,
-      consultant.access_token,
+      fresh.externalUserId,
+      fresh.accessToken,
     );
   }
 
@@ -275,9 +280,9 @@ export class ConsultantsService {
     socialConnections: Array<{
       externalUserId: string;
       username: string;
-      accessToken: string;
-      refreshToken: string | null;
+      status: string;
       expiresAt: Date | null;
+      lastSyncedAt: Date | null;
     }>;
   }): ConsultantRecord | null {
     const connection = profile.socialConnections[0];
@@ -289,9 +294,9 @@ export class ConsultantsService {
       id: profile.id,
       instagram_user_id: connection.externalUserId,
       instagram_username: connection.username,
-      access_token: connection.accessToken,
-      refresh_token: connection.refreshToken,
+      connection_status: connection.status,
       expires_at: connection.expiresAt,
+      last_synced_at: connection.lastSyncedAt,
       created_at: profile.createdAt,
       updated_at: profile.updatedAt,
     };

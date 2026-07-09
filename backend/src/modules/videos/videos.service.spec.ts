@@ -22,6 +22,8 @@ describe('VideosService', () => {
 
   const consultantsServiceMock = {
     findOne: jest.fn(),
+    getInstagramConnection: jest.fn(),
+    ensureInstagramTokenFresh: jest.fn(),
   };
 
   const instagramServiceMock = {
@@ -48,6 +50,13 @@ describe('VideosService', () => {
       id: 'c1',
       access_token: 'token',
       instagram_user_id: 'ig-1',
+    });
+    consultantsServiceMock.getInstagramConnection.mockResolvedValue({
+      id: 'conn-1',
+      accessToken: 'token',
+    });
+    consultantsServiceMock.ensureInstagramTokenFresh.mockResolvedValue({
+      accessToken: 'token',
     });
     instagramServiceMock.getMediaDetails.mockResolvedValue({
       id: 'm1',

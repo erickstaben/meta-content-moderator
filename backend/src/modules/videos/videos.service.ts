@@ -43,12 +43,20 @@ export class VideosService {
 
   async downloadVideo(downloadVideoDto: DownloadVideoDto): Promise<string> {
     const { consultantId, videoId } = downloadVideoDto;
-    const consultant = await this.consultantsService.findOne(consultantId);
+    await this.consultantsService.findOne(consultantId);
     const tenantId = this.tenantContextService.getTenantId();
+    const connection = await this.consultantsService.getInstagramConnection(
+      consultantId,
+      tenantId,
+    );
+    if (!connection) {
+      throw new BadRequestException('Instagram connection not found');
+    }
+    const fresh = await this.consultantsService.ensureInstagramTokenFresh(connection);
 
     const mediaDetails = await this.instagramService.getMediaDetails(
       videoId,
-      consultant.access_token,
+      fresh.accessToken,
     );
     if (mediaDetails.media_type !== 'VIDEO') {
       throw new BadRequestException('Selected media is not a video');
