@@ -1,6 +1,10 @@
 node_modules
 npm-debug.log
-.env.local
+.env
+.env.*
 .git
 dist
 coverage
+uploads
+**/*.spec.ts
+test
