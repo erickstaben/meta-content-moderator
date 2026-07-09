@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { envSchema } from './config/env.validation';
+import { AuditModule } from './common/audit/audit.module';
+import { BillingModule } from './common/billing/billing.module';
+import { TenantGuardrailsModule } from './common/guardrails/tenant-guardrails.module';
 import { TenantContextModule } from './common/tenant/tenant.module';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { QueueModule } from './infrastructure/queue/queue.module';
@@ -15,6 +18,13 @@ import { UsersModule } from './modules/users/users.module';
 import { HealthModule } from './modules/health/health.module';
 import { InstagramModule } from './modules/instagram/instagram.module';
 import { TenantsModule } from './modules/tenants/tenants.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { AlertsModule } from './modules/alerts/alerts.module';
+import { AnalysisModule } from './modules/analysis/analysis.module';
+import { BillingApiModule } from './modules/billing/billing.module';
+import { MediaAssetsModule } from './modules/media-assets/media-assets.module';
+import { RulesModule } from './modules/rules/rules.module';
+import { SettingsModule } from './modules/settings/settings.module';
 import { VideosModule } from './modules/videos/videos.module';
 
 @Module({
@@ -26,6 +36,9 @@ import { VideosModule } from './modules/videos/videos.module';
     }),
     PrismaModule,
     TenantContextModule,
+    TenantGuardrailsModule,
+    AuditModule,
+    BillingModule,
     QueueModule,
     StorageModule,
     JwtModule.registerAsync({
@@ -47,6 +60,13 @@ import { VideosModule } from './modules/videos/videos.module';
     ConsultantsModule,
     LicensedProfilesModule,
     IngestionModule,
+    AnalysisModule,
+    AlertsModule,
+    RulesModule,
+    MediaAssetsModule,
+    BillingApiModule,
+    AdminModule,
+    SettingsModule,
     AuthModule,
     VideosModule,
   ],
