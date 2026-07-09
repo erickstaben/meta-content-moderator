@@ -20,6 +20,9 @@ export const envSchema = z.object({
   INSTAGRAM_REDIRECT_URI: z.string().url(),
   META_WEBHOOK_VERIFY_TOKEN: z.string().min(1).optional(),
   INGESTION_SYNC_ENABLED: z.enum(['true', 'false']).default('true'),
+  MOCK_ANALYZER_ENABLED: z.enum(['true', 'false']).default('true'),
+  TOKEN_REFRESH_ENABLED: z.enum(['true', 'false']).default('true'),
+  ANALYZER_API_KEY: z.string().min(8).optional(),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

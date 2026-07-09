@@ -48,8 +48,29 @@ enum QueueJobStatus {
   RECEIVED
   PREPARING
   READY_FOR_ANALYSIS
+  ANALYZING
+  COMPLETED
   FAILED_RETRYABLE
   FAILED_FINAL
+}
+
+enum AnalysisVerdict {
+  PASS
+  FAIL
+  INCONCLUSIVE
+}
+
+enum ViolationSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AlertDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
 }
 
 model Tenant {
@@ -66,6 +87,12 @@ model Tenant {
   profileInvites   ProfileInvite[]
   ingestionEvents  IngestionEvent[]
   queueJobs        QueueJob[]
+  ruleSets         RuleSet[]
+  analysisResults  AnalysisResult[]
+  violationAlerts  ViolationAlert[]
+  usageLedger      UsageLedgerEntry[]
+  auditLogs        AuditLog[]
+  notificationSettings TenantNotificationSettings?
 
   @@map("tenants")
 }
@@ -110,16 +137,18 @@ model ProfileInvite {
 }
 
 model LicensedProfile {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId    String   @map("tenant_id") @db.Uuid
-  displayName String?  @map("display_name")
-  inviteeEmail String? @map("invitee_email")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  displayName String?   @map("display_name")
+  inviteeEmail String?  @map("invitee_email")
+  disabledAt  DateTime? @map("disabled_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   socialConnections SocialConnection[]
   mediaAssets       MediaAsset[]
+  violationAlerts   ViolationAlert[]
   invites           ProfileInvite[]
   platformUser      User?
   ingestionEvents   IngestionEvent[]
@@ -168,6 +197,8 @@ model MediaAsset {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   licensedProfile LicensedProfile @relation(fields: [tenantId, licensedProfileId], references: [tenantId, id], onDelete: Cascade)
+  analysisResults AnalysisResult[]
+  queueJobs       QueueJob[]
 
   @@unique([tenantId, externalMediaId])
   @@index([tenantId, licensedProfileId])
@@ -234,6 +265,7 @@ model QueueJob {
   tenantId          String         @map("tenant_id") @db.Uuid
   licensedProfileId String         @map("licensed_profile_id") @db.Uuid
   ingestionEventId  String?        @map("ingestion_event_id") @db.Uuid
+  mediaAssetId      String?        @map("media_asset_id") @db.Uuid
   status            QueueJobStatus @default(RECEIVED)
   attempts          Int            @default(0)
   lastError         String?        @map("last_error")
@@ -243,8 +275,125 @@ model QueueJob {
   tenant           Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   licensedProfile  LicensedProfile @relation(fields: [tenantId, licensedProfileId], references: [tenantId, id], onDelete: Cascade)
   ingestionEvent   IngestionEvent? @relation(fields: [ingestionEventId], references: [id], onDelete: SetNull)
+  mediaAsset       MediaAsset?     @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+  analysisResults  AnalysisResult[]
 
   @@index([tenantId, status])
   @@index([ingestionEventId])
+  @@index([mediaAssetId])
   @@map("queue_jobs")
+}
+
+model RuleSet {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  version   Int      @default(1)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rules  Rule[]
+
+  @@unique([tenantId, name, version])
+  @@map("rule_sets")
+}
+
+model Rule {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ruleSetId   String @map("rule_set_id") @db.Uuid
+  code        String
+  description String
+  severity    ViolationSeverity @default(MEDIUM)
+
+  ruleSet RuleSet @relation(fields: [ruleSetId], references: [id], onDelete: Cascade)
+
+  @@unique([ruleSetId, code])
+  @@map("rules")
+}
+
+model AnalysisResult {
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String          @map("tenant_id") @db.Uuid
+  queueJobId   String          @map("queue_job_id") @db.Uuid
+  mediaAssetId String          @map("media_asset_id") @db.Uuid
+  verdict      AnalysisVerdict
+  severity     ViolationSeverity?
+  summary      String?
+  evidence     Json?
+  analyzedAt   DateTime        @default(now()) @map("analyzed_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  queueJob   QueueJob   @relation(fields: [queueJobId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+  alerts     ViolationAlert[]
+
+  @@index([tenantId, verdict, analyzedAt])
+  @@map("analysis_results")
+}
+
+model ViolationAlert {
+  id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String              @map("tenant_id") @db.Uuid
+  licensedProfileId String             @map("licensed_profile_id") @db.Uuid
+  analysisResultId String              @map("analysis_result_id") @db.Uuid
+  severity         ViolationSeverity
+  title            String
+  message          String
+  dedupeKey        String              @map("dedupe_key")
+  deliveryStatus   AlertDeliveryStatus @default(PENDING) @map("delivery_status")
+  deliveredAt      DateTime?           @map("delivered_at") @db.Timestamptz(6)
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  licensedProfile LicensedProfile @relation(fields: [tenantId, licensedProfileId], references: [tenantId, id], onDelete: Cascade)
+  analysisResult  AnalysisResult  @relation(fields: [analysisResultId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, dedupeKey])
+  @@index([tenantId, deliveryStatus])
+  @@map("violation_alerts")
+}
+
+model TenantNotificationSettings {
+  tenantId       String  @id @map("tenant_id") @db.Uuid
+  webhookUrl     String? @map("webhook_url")
+  alertEmail     String? @map("alert_email")
+  enabled        Boolean @default(true)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_notification_settings")
+}
+
+model UsageLedgerEntry {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  resourceType    String   @map("resource_type")
+  quantity        Int      @default(1)
+  unitCostCents   Int      @default(0) @map("unit_cost_cents")
+  referenceId     String?  @map("reference_id")
+  metadata        Json?
+  recordedAt      DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, recordedAt])
+  @@map("usage_ledger_entries")
+}
+
+model AuditLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String?  @map("tenant_id") @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@map("audit_logs")
 }

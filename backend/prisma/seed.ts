@@ -52,6 +52,48 @@ async function main(): Promise<void> {
     },
   });
 
+  await prisma.ruleSet.upsert({
+    where: {
+      tenantId_name_version: {
+        tenantId: tenant.id,
+        name: 'Conduta padrao',
+        version: 1,
+      },
+    },
+    update: { isActive: true },
+    create: {
+      tenantId: tenant.id,
+      name: 'Conduta padrao',
+      version: 1,
+      isActive: true,
+      rules: {
+        create: [
+          {
+            code: 'NO_ALCOHOL',
+            description: 'Proibido promover consumo de alcool',
+            severity: 'HIGH',
+          },
+          {
+            code: 'NO_OFFENSIVE',
+            description: 'Sem linguagem ofensiva ou discriminatoria',
+            severity: 'CRITICAL',
+          },
+        ],
+      },
+    },
+  });
+
+  await prisma.tenantNotificationSettings.upsert({
+    where: { tenantId: tenant.id },
+    update: {},
+    create: {
+      tenantId: tenant.id,
+      enabled: false,
+      webhookUrl: null,
+      alertEmail: null,
+    },
+  });
+
   await prisma.user.upsert({
     where: { email: 'admin@default.local' },
     update: {
