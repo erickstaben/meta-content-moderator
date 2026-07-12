@@ -1,0 +1,74 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Monitoria palette → shadcn semantic */
+    --background: 150 12% 96%;
+    --foreground: 160 47% 8%;
+    --card: 0 0% 100%;
+    --card-foreground: 160 47% 8%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 160 47% 8%;
+    --primary: 175 77% 26%;
+    --primary-foreground: 150 20% 98%;
+    --secondary: 150 10% 92%;
+    --secondary-foreground: 160 30% 20%;
+    --muted: 150 10% 92%;
+    --muted-foreground: 160 12% 40%;
+    --accent: 175 50% 94%;
+    --accent-foreground: 175 77% 22%;
+    --destructive: 17 90% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 150 12% 85%;
+    --input: 150 12% 85%;
+    --ring: 175 77% 26%;
+    --radius: 0.625rem;
+
+    /* Brand tokens */
+    --ink: 160 47% 8%;
+    --ink-muted: 160 15% 28%;
+    --ink-subtle: 160 10% 45%;
+    --canvas: 150 12% 96%;
+    --teal: 175 77% 26%;
+    --teal-hover: 175 84% 32%;
+    --teal-soft: 175 50% 90%;
+    --teal-signal: 174 72% 56%;
+
+    /* Domain */
+    --verdict-pass: 160 95% 24%;
+    --verdict-fail: 17 90% 40%;
+    --verdict-inconclusive: 160 10% 45%;
+    --severity-critical: 340 82% 35%;
+    --severity-high: 17 90% 40%;
+    --severity-medium: 32 95% 36%;
+    --severity-low: 160 15% 28%;
+    --job-queued: 160 10% 45%;
+    --job-running: 175 77% 26%;
+    --job-succeeded: 160 95% 24%;
+    --job-failed: 17 90% 40%;
+    --job-canceled: 160 15% 28%;
+
+    /* Sidebar */
+    --sidebar-background: 160 47% 8%;
+    --sidebar-foreground: 150 15% 75%;
+    --sidebar-border: 160 25% 18%;
+    --sidebar-accent: 160 30% 14%;
+    --sidebar-accent-foreground: 150 20% 98%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    background-image: radial-gradient(
+      ellipse 80% 50% at 50% -20%,
+      hsl(var(--teal-soft) / 0.5),
+      transparent
+    );
+    min-height: 100vh;
+  }
+}
