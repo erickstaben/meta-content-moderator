@@ -20,7 +20,7 @@ Região: **us-east-1** · Conta: **210452151028** · CLI: `export AWS_PROFILE=da
 ### 1. DNS (`datapeer.com.br`)
 Ver registros em [`homolog/RESOURCES.md`](./homolog/RESOURCES.md).
 
-### 2. GitHub — configurar no repo `erickstaben/meta-content-moderator`
+### 2. GitHub — configurar no repo `Datapeer-Tech/app-monitoria`
 
 **Settings → Secrets and variables → Actions → Variables:**
 ```
