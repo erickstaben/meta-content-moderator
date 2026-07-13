@@ -43,4 +43,11 @@ export class IngestionController {
   retryJob(@Param('id') id: string) {
     return this.ingestionOpsService.retryJob(this.tenantContextService.getTenantId(), id);
   }
+
+  @Post('reprocess-stuck')
+  reprocessStuck() {
+    return this.ingestionOpsService.reprocessStuckEvents(
+      this.tenantContextService.getTenantId(),
+    );
+  }
 }

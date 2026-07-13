@@ -178,7 +178,7 @@ Tabs, Toast, Tooltip, Badge, Table, Skeleton, Pagination, Separator.
 | Stack (TS + Tailwind + shadcn) | Concluído |
 | Tokens Monitoria + DM Sans | Concluído |
 | Shell + Login | Concluído |
-| Fila (Processing Engine mock/real) | Concluído |
+| Fila (via `/api/processing` BFF → Engine) | Concluído |
 | Conteúdos, Alertas, Licenciados, Connect | Pendente |
 
 Stack: Vite + React 19 + TypeScript (`allowJs`) + Tailwind 3 + shadcn/ui (componentes em `src/components/ui/`).

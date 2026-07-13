@@ -6,6 +6,7 @@ import {
 import { UserRole } from '@prisma/client';
 import { JwtService } from '@nestjs/jwt';
 import { ConsultantsService } from '../consultants/consultants.service';
+import { IngestionService } from '../ingestion/ingestion.service';
 import { InstagramService } from '../instagram/instagram.service';
 import { ProfileInvitesService } from '../profile-invites/profile-invites.service';
 import { TenantsService } from '../tenants/tenants.service';
@@ -19,6 +20,7 @@ export class AuthService {
   constructor(
     private readonly instagramService: InstagramService,
     private readonly consultantsService: ConsultantsService,
+    private readonly ingestionService: IngestionService,
     private readonly jwtService: JwtService,
     private readonly tenantsService: TenantsService,
     private readonly usersService: UsersService,
@@ -103,6 +105,11 @@ export class AuthService {
     );
 
     await this.profileInvitesService.markCompleted(invite.id);
+
+    await this.ingestionService.bootstrapConnection(
+      invite.tenantId,
+      invite.licensedProfileId,
+    );
 
     return {
       tenantSlug: invite.tenant.slug,

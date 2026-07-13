@@ -1,0 +1,80 @@
+name: Deploy Homolog
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  AWS_ROLE_ARN: arn:aws:iam::210452151028:role/monitoria-github-deploy
+  ECR_BACKEND: 210452151028.dkr.ecr.us-east-1.amazonaws.com/monitoria/backend
+  ECR_FRONTEND: 210452151028.dkr.ecr.us-east-1.amazonaws.com/monitoria/frontend
+  ECS_CLUSTER: monitoria
+  ECS_SERVICE_BACKEND: monitoria-homolog-backend
+  ECS_SERVICE_FRONTEND: monitoria-homolog-frontend
+  VITE_API_URL: https://api.homolog.monitoria.datapeer.com.br
+  VITE_INSTAGRAM_REDIRECT_URI: https://api.homolog.monitoria.datapeer.com.br/auth/instagram/callback
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push backend
+        env:
+          IMAGE_TAG: homolog-${{ github.sha }}
+        run: |
+          docker build -t $ECR_BACKEND:$IMAGE_TAG -t $ECR_BACKEND:homolog-latest ./backend
+          docker push $ECR_BACKEND:$IMAGE_TAG
+          docker push $ECR_BACKEND:homolog-latest
+
+      - name: Build and push frontend
+        env:
+          IMAGE_TAG: homolog-${{ github.sha }}
+          VITE_INSTAGRAM_CLIENT_ID: ${{ vars.VITE_INSTAGRAM_CLIENT_ID }}
+        run: |
+          docker build \
+            --build-arg VITE_API_URL=$VITE_API_URL \
+            --build-arg VITE_INSTAGRAM_CLIENT_ID=$VITE_INSTAGRAM_CLIENT_ID \
+            --build-arg VITE_INSTAGRAM_REDIRECT_URI=$VITE_INSTAGRAM_REDIRECT_URI \
+            -t $ECR_FRONTEND:$IMAGE_TAG -t $ECR_FRONTEND:homolog-latest ./frontend
+          docker push $ECR_FRONTEND:$IMAGE_TAG
+          docker push $ECR_FRONTEND:homolog-latest
+
+      - name: Deploy backend
+        run: |
+          aws ecs update-service \
+            --cluster $ECS_CLUSTER \
+            --service $ECS_SERVICE_BACKEND \
+            --force-new-deployment \
+            --desired-count 1
+
+      - name: Deploy frontend
+        run: |
+          aws ecs update-service \
+            --cluster $ECS_CLUSTER \
+            --service $ECS_SERVICE_FRONTEND \
+            --force-new-deployment \
+            --desired-count 1
+
+      - name: Wait for services stable
+        run: |
+          aws ecs wait services-stable \
+            --cluster $ECS_CLUSTER \
+            --services $ECS_SERVICE_BACKEND $ECS_SERVICE_FRONTEND

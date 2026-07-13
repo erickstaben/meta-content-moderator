@@ -1,6 +1,6 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { QueueJobStatus } from '@prisma/client';
+import { IngestionEventStatus, QueueJobStatus } from '@prisma/client';
 import { Queue } from 'bullmq';
 import { QUEUE_NAMES } from '../../infrastructure/queue/queue.constants';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
@@ -68,20 +68,56 @@ export class IngestionOpsService {
       },
     });
 
-    if (job.ingestionEventId) {
-      await this.ingestionQueue.add(
-        INGESTION_JOB_NAMES.PROCESS_EVENT,
-        { name: INGESTION_JOB_NAMES.PROCESS_EVENT, ingestionEventId: job.ingestionEventId },
-        { jobId: `retry-ingest-${job.id}-${Date.now()}` },
-      );
-    } else {
+    const event = job.ingestionEventId
+      ? await this.prisma.ingestionEvent.findUnique({
+          where: { id: job.ingestionEventId },
+          select: { status: true },
+        })
+      : null;
+
+    if (event?.status === IngestionEventStatus.QUEUED || !job.ingestionEventId) {
       await this.mediaPrepQueue.add(
         'prepare-media',
         { queueJobId: job.id },
         { jobId: `retry-prep-${job.id}-${Date.now()}` },
       );
+    } else if (job.ingestionEventId) {
+      await this.ingestionQueue.add(
+        INGESTION_JOB_NAMES.PROCESS_EVENT,
+        { name: INGESTION_JOB_NAMES.PROCESS_EVENT, ingestionEventId: job.ingestionEventId },
+        { jobId: `retry-ingest-${job.id}-${Date.now()}` },
+      );
     }
 
     return { retried: true, jobId: job.id };
+  }
+
+  async reprocessStuckEvents(tenantId: string): Promise<{ requeued: number; stuck: number }> {
+    const stuckEvents = await this.prisma.ingestionEvent.findMany({
+      where: {
+        tenantId,
+        status: { in: [IngestionEventStatus.RECEIVED, IngestionEventStatus.NORMALIZED] },
+      },
+      select: { id: true },
+    });
+
+    let requeued = 0;
+    for (const event of stuckEvents) {
+      const existingJob = await this.prisma.queueJob.findFirst({
+        where: { ingestionEventId: event.id },
+      });
+      if (existingJob) {
+        continue;
+      }
+
+      await this.ingestionQueue.add(
+        INGESTION_JOB_NAMES.PROCESS_EVENT,
+        { name: INGESTION_JOB_NAMES.PROCESS_EVENT, ingestionEventId: event.id },
+        { jobId: `reprocess-${event.id}-${Date.now()}` },
+      );
+      requeued += 1;
+    }
+
+    return { requeued, stuck: stuckEvents.length };
   }
 }

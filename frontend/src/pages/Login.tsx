@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { login } from '@/auth/session';
-import { BrandLogo } from '@/components/brand/BrandLogo';
+import { PublicShell } from '@/components/layout/PublicShell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -33,16 +33,13 @@ export default function Login() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
-      <div className="w-full max-w-sm space-y-8">
-        <div className="flex flex-col items-center space-y-3 text-center">
-          <BrandLogo className="h-12" />
-          <div className="space-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Acesso da marca</h1>
-            <p className="text-sm text-muted-foreground">
-              Entre para gerir licenciados, fila e alertas.
-            </p>
-          </div>
+    <PublicShell>
+      <div className="space-y-8">
+        <div className="space-y-1 text-center">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Acesso da marca</h1>
+          <p className="text-sm text-muted-foreground">
+            Entre para gerir licenciados, fila e alertas.
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border border-border bg-card p-6 shadow-sm">
@@ -77,6 +74,6 @@ export default function Login() {
           Terceiro convidado? Use o link de convite enviado pela sua marca — não faça login aqui.
         </p>
       </div>
-    </main>
+    </PublicShell>
   );
 }

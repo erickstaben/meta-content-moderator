@@ -1,7 +1,7 @@
 # Contrato de API — Fila de Processamento de Vídeo
 
-**Versão:** 1.1
-**Status:** em revisão (ajuste de acesso à mídia — v1.1)
+**Versão:** 1.2
+**Status:** em revisão (segmentação por tenant — v1.2)
 **Última atualização:** 2026-07-12
 
 ---
@@ -184,11 +184,33 @@ bucket=meta-media  prefix=c9f0…/a1b2…/carousel-17895/
 
 `VIDEO` · `IMAGE` · `CAROUSEL`
 
-### 6.5 Prioridade
+### 6.5 Prioridade e ordenação da fila
 
 Inteiro `1..100`, **maior = mais prioritário**, default `50`. Opcionalmente
-acompanhado de `deadline` (ISO 8601): o Engine deve usar prioridade + deadline no
-seu escalonamento (aging/anti-starvation por conta do Engine).
+acompanhado de `deadline` (ISO 8601).
+
+**Segmentação por tenant (v1.2):** cada tenant possui uma fila isolada. Não há
+ordenação global entre tenants — o escalonamento é **por tenant**, com pool de GPU
+compartilhado.
+
+**Ordem dentro do tenant** (jobs `QUEUED`):
+
+1. `priority` DESC (maior primeiro)
+2. `deadline` ASC, **NULLS LAST** (deadline mais próximo primeiro; sem deadline por último)
+3. `enqueuedAt` ASC (FIFO entre jobs equivalentes)
+
+`queuePosition` é **derivado** (não persistido): posição 1-based do job na fila do
+seu tenant segundo a ordenação acima. Retornado em respostas quando o job está
+`QUEUED`; `null` nos demais estados.
+
+`PATCH /v1/jobs/{id}` altera `priority` e/ou `deadline` apenas entre jobs `QUEUED`
+**do mesmo tenant** — reordena dentro da fila do tenant.
+
+**Dispatcher (interno ao Engine):** um dispatcher por tenant seleciona o próximo job
+conforme a ordenação acima, respeitando:
+
+- `capacitySlots` — limite global de jobs `RUNNING` (pool GPU)
+- `TENANT_MAX_CONCURRENT_JOBS` — limite opcional de jobs `RUNNING` por tenant (env)
 
 ---
 
@@ -258,7 +280,7 @@ Enfileira um conteúdo para análise.
   "status": "QUEUED",
   "priority": 50,
   "enqueuedAt": "2026-07-12T13:40:00.000Z",
-  "queuePosition": 12        // opcional/estimativa, se disponível
+  "queuePosition": 3         // derivado por tenant; null se não QUEUED
 }
 ```
 
@@ -417,6 +439,9 @@ Para os dashboards de operação do Moderator (páginas Fila/Ingestão).
 
 **Query params (opcionais):** `tenantId`.
 
+**Query params (opcionais):** `tenantId` — quando informado, a resposta inclui
+`tenant` com métricas daquele tenant (além de `global` e `perTenant`).
+
 **Response `200`**
 
 ```json
@@ -425,9 +450,13 @@ Para os dashboards de operação do Moderator (páginas Fila/Ingestão).
   "perTenant": [
     { "tenantId": "c9f0…", "queued": 40, "running": 3 }
   ],
+  "tenant": { "tenantId": "c9f0…", "queued": 40, "running": 3 },
   "updatedAt": "2026-07-12T13:40:00.000Z"
 }
 ```
+
+> `global` reflete **todos os tenants** (soma do engine). Dashboards do tenant admin
+> no Moderator devem usar `tenant` (ou `perTenant` filtrado), não `global.queued`.
 
 ---
 
@@ -646,6 +675,17 @@ Resumo executivo das decisões fechadas entre os times:
 | 9 | **Jobs perdidos** | Reconciliação via cron do Moderator; `PROCESSING_JOB_TTL` = 30 min. |
 | 10 | **Evento `job.running`** | Não utilizado. Apenas eventos terminais: `job.succeeded`, `job.failed`, `job.canceled`. O status `RUNNING` continua disponível via `GET /v1/jobs`. |
 | 11 | **Limites de batch** | Até 100 jobs por request. Rate de submissão a calibrar em produção. |
+| 12 | **Segmentação por tenant (v1.2)** | Filas isoladas por tenant; ordenação `priority DESC → deadline ASC NULLS LAST → enqueuedAt ASC`; `queuePosition` derivado; dispatcher por tenant com pool GPU compartilhado e `TENANT_MAX_CONCURRENT_JOBS` opcional. |
+
+## 15. Decisões acordadas (v1.2)
+
+| # | Tópico | Decisão |
+|---|--------|---------|
+| 1 | **Filas por tenant** | Sem ordenação global entre tenants. Cada tenant tem fila própria. |
+| 2 | **Ordenação** | `priority DESC`, `deadline ASC NULLS LAST`, `enqueuedAt ASC`. |
+| 3 | **queuePosition** | Campo derivado (não armazenado); 1-based na fila do tenant. |
+| 4 | **Stats** | `global` = engine inteiro; `tenant` / `perTenant` = por tenant. |
+| 5 | **Concorrência** | Pool GPU global (`capacitySlots`) + limite por tenant (`TENANT_MAX_CONCURRENT_JOBS`). |
 
 ---
 

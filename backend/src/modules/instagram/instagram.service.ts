@@ -150,4 +150,35 @@ export class InstagramService {
       throw new InternalServerErrorException('Failed to fetch media details');
     }
   }
+
+  async subscribeToWebhooks(
+    instagramUserId: string,
+    accessToken: string,
+    fields: string[],
+  ): Promise<{ success: boolean }> {
+    if (!fields.length) {
+      return { success: false };
+    }
+
+    try {
+      const response = await axios.post<{ success: boolean }>(
+        `https://graph.instagram.com/v18.0/${instagramUserId}/subscribed_apps`,
+        null,
+        {
+          params: {
+            subscribed_fields: fields.join(','),
+            access_token: accessToken,
+          },
+        },
+      );
+      return { success: response.data.success === true };
+    } catch (error) {
+      this.logger.warn(
+        `Failed to subscribe Instagram webhooks for user ${instagramUserId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return { success: false };
+    }
+  }
 }

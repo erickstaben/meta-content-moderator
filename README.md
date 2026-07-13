@@ -6,6 +6,7 @@ MVP para autenticar consultores no Instagram, listar publicacoes e baixar videos
 
 - `backend`: API NestJS + PostgreSQL
 - `frontend`: Aplicacao React (Vite)
+- `services/processing-engine-mock`: Mock HTTP do Processing Engine (contrato v1.1)
 - `01_IMPLEMENTATION_PLAN.md`: plano tecnico original
 - `02_SETUP_GUIDE.md`: guia de setup e credenciais
 
@@ -45,6 +46,33 @@ cp .env.example .env
 npm install
 npm run dev
 ```
+
+### Processing Engine Mock (dev)
+
+```bash
+cd services/processing-engine-mock
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Ou via Docker Compose (porta 4000):
+
+```bash
+docker compose up processing-engine-mock -d
+```
+
+Configure no `backend/.env`:
+
+```
+PROCESSING_ENGINE_BASE_URL=http://localhost:4000
+PROCESSING_ENGINE_API_KEY=dev-engine-key
+MODERATOR_CALLBACK_TOKEN=dev-callback-token
+WEBHOOK_SIGNING_SECRET=dev-webhook-secret
+MODERATOR_PUBLIC_BASE_URL=http://localhost:3000
+```
+
+Smoke test: `bash scripts/smoke-processing-engine.sh`
 
 ## Qualidade minima
 

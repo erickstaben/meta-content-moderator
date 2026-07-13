@@ -1,5 +1,6 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   IngestionEventSource,
   IngestionEventStatus,
@@ -18,6 +19,7 @@ import { InstagramService } from '../instagram/instagram.service';
 import { InstagramMedia } from '../instagram/types/instagram.types';
 import { IngestionNormalizerService } from './ingestion-normalizer.service';
 import { INGESTION_JOB_NAMES } from './ingestion-queue.types';
+import { parseMetaWebhookPayload } from './meta-webhook.parser';
 import { NormalizedSocialEvent } from './types/normalized-social-event';
 
 @Injectable()
@@ -31,15 +33,17 @@ export class IngestionService {
     private readonly instagramRateLimit: InstagramRateLimitService,
     private readonly consultantsService: ConsultantsService,
     private readonly tenantGuardrails: TenantGuardrailsService,
+    private readonly configService: ConfigService,
     @InjectQueue(QUEUE_NAMES.INGESTION) private readonly ingestionQueue: Queue,
     @InjectQueue(QUEUE_NAMES.MEDIA_PREPARATION)
     private readonly mediaPreparationQueue: Queue,
   ) {}
 
   async receiveWebhookPayload(payload: unknown): Promise<{ accepted: number; skipped: number }> {
-    const entries = this.extractWebhookEntries(payload);
+    const entries = parseMetaWebhookPayload(payload);
     let accepted = 0;
     let skipped = 0;
+    const syncedConnections = new Set<string>();
 
     for (const entry of entries) {
       const connection = await this.findConnectionByExternalUserId(entry.externalUserId);
@@ -63,6 +67,12 @@ export class IngestionService {
       } else {
         skipped += 1;
       }
+
+      syncedConnections.add(connection.id);
+    }
+
+    for (const connectionId of syncedConnections) {
+      await this.scheduleWebhookFollowUpSync(connectionId);
     }
 
     return { accepted, skipped };
@@ -95,7 +105,13 @@ export class IngestionService {
     );
 
     let ingested = 0;
+    const sinceMs = connection.lastSyncedAt?.getTime() ?? null;
+
     for (const media of mediaList) {
+      if (sinceMs && new Date(media.timestamp).getTime() <= sinceMs) {
+        break;
+      }
+
       const created = await this.recordMediaEvent({
         tenantId: fresh.tenantId,
         licensedProfileId: fresh.licensedProfileId,
@@ -165,7 +181,7 @@ export class IngestionService {
     }
 
     try {
-      const normalized = this.resolveNormalizedPayload(event);
+      const normalized = await this.resolveNormalizedPayload(event);
       await this.prisma.ingestionEvent.update({
         where: { id: event.id },
         data: {
@@ -245,17 +261,98 @@ export class IngestionService {
   }
 
   async schedulePeriodicSync(): Promise<void> {
+    const connections = await this.prisma.socialConnection.findMany({
+      where: {
+        platform: 'instagram',
+        status: SocialConnectionStatus.ACTIVE,
+        licensedProfile: { disabledAt: null },
+      },
+      select: { id: true },
+    });
+
+    for (const { id } of connections) {
+      await this.scheduleConnectionSync(id);
+    }
+
+    const intervalMs = this.getSyncIntervalMs();
+    this.logger.log(
+      `Scheduled Instagram sync for ${connections.length} connection(s) every ${intervalMs / 1000}s`,
+    );
+  }
+
+  async bootstrapConnection(tenantId: string, licensedProfileId: string): Promise<void> {
+    const connection = await this.prisma.socialConnection.findFirst({
+      where: { tenantId, licensedProfileId, platform: 'instagram' },
+      select: { id: true },
+    });
+    if (!connection) return;
+
+    await this.scheduleConnectionSync(connection.id);
     await this.ingestionQueue.add(
-      INGESTION_JOB_NAMES.SYNC_ALL,
-      { name: INGESTION_JOB_NAMES.SYNC_ALL },
+      INGESTION_JOB_NAMES.SYNC_CONNECTION,
+      { name: INGESTION_JOB_NAMES.SYNC_CONNECTION, socialConnectionId: connection.id },
+      { jobId: `sync-now-${connection.id}-${Date.now()}` },
+    );
+    await this.enableWebhookSubscriptions(connection.id);
+  }
+
+  private async scheduleConnectionSync(socialConnectionId: string): Promise<void> {
+    const intervalMs = this.getSyncIntervalMs();
+    await this.ingestionQueue.add(
+      INGESTION_JOB_NAMES.SYNC_CONNECTION,
+      { name: INGESTION_JOB_NAMES.SYNC_CONNECTION, socialConnectionId },
       {
-        jobId: INGESTION_JOB_NAMES.SYNC_ALL,
-        repeat: { every: 15 * 60 * 1000 },
+        jobId: `sync-conn-${socialConnectionId}`,
+        repeat: { every: intervalMs },
         removeOnComplete: true,
-        removeOnFail: 100,
+        removeOnFail: 50,
       },
     );
-    this.logger.log('Scheduled Instagram sync every 15 minutes');
+  }
+
+  private async scheduleWebhookFollowUpSync(socialConnectionId: string): Promise<void> {
+    await this.ingestionQueue.add(
+      INGESTION_JOB_NAMES.SYNC_CONNECTION,
+      { name: INGESTION_JOB_NAMES.SYNC_CONNECTION, socialConnectionId },
+      {
+        jobId: `webhook-sync-${socialConnectionId}-${Date.now()}`,
+        delay: 5_000,
+        removeOnComplete: true,
+      },
+    );
+  }
+
+  private async enableWebhookSubscriptions(socialConnectionId: string): Promise<void> {
+    const enabled =
+      this.configService.get<string>('META_WEBHOOK_SUBSCRIBE_ENABLED', 'true') === 'true';
+    if (!enabled) return;
+
+    const fields = (this.configService.get<string>('META_WEBHOOK_FIELDS') ?? '')
+      .split(',')
+      .map((f) => f.trim())
+      .filter(Boolean);
+    if (!fields.length) return;
+
+    const connection = await this.prisma.socialConnection.findUnique({
+      where: { id: socialConnectionId },
+    });
+    if (!connection || connection.status !== SocialConnectionStatus.ACTIVE) return;
+
+    const fresh = await this.consultantsService.ensureInstagramTokenFresh(connection);
+    const result = await this.instagramService.subscribeToWebhooks(
+      fresh.externalUserId,
+      fresh.accessToken,
+      fields,
+    );
+    if (result.success) {
+      this.logger.log(
+        `Subscribed Instagram webhooks for connection ${socialConnectionId} fields=${fields.join(',')}`,
+      );
+    }
+  }
+
+  private getSyncIntervalMs(): number {
+    return this.configService.get<number>('INGESTION_SYNC_INTERVAL_MS') ?? 120_000;
   }
 
   private async recordMediaEvent(params: {
@@ -326,13 +423,31 @@ export class IngestionService {
     return true;
   }
 
-  private resolveNormalizedPayload(event: {
+  private async resolveNormalizedPayload(event: {
+    id: string;
+    tenantId: string;
+    socialConnectionId: string | null;
+    externalMediaId: string | null;
     normalizedPayload: Prisma.JsonValue | null;
     rawPayload: Prisma.JsonValue;
-    externalMediaId: string | null;
-  }): NormalizedSocialEvent {
+  }): Promise<NormalizedSocialEvent> {
     if (event.normalizedPayload && typeof event.normalizedPayload === 'object') {
       return event.normalizedPayload as unknown as NormalizedSocialEvent;
+    }
+
+    if (event.socialConnectionId && event.externalMediaId) {
+      const connection = await this.prisma.socialConnection.findUnique({
+        where: { id: event.socialConnectionId },
+      });
+      if (connection) {
+        const fresh = await this.consultantsService.ensureInstagramTokenFresh(connection);
+        this.instagramRateLimit.assertAllowed(fresh.tenantId);
+        const media = await this.instagramService.getMediaDetails(
+          event.externalMediaId,
+          fresh.accessToken,
+        );
+        return this.normalizer.fromInstagramMedia(media, fresh.externalUserId);
+      }
     }
 
     const raw = event.rawPayload as InstagramMedia;
@@ -361,51 +476,5 @@ export class IngestionService {
         licensedProfile: { disabledAt: null },
       },
     });
-  }
-
-  private extractWebhookEntries(payload: unknown): Array<{
-    externalUserId: string;
-    externalEventId: string;
-    externalMediaId: string;
-    rawPayload: Prisma.InputJsonValue;
-  }> {
-    if (!payload || typeof payload !== 'object') {
-      return [];
-    }
-
-    const body = payload as {
-      entry?: Array<{
-        id?: string;
-        changes?: Array<{
-          field?: string;
-          value?: { id?: string; media_id?: string };
-        }>;
-      }>;
-    };
-
-    const results: Array<{
-      externalUserId: string;
-      externalEventId: string;
-      externalMediaId: string;
-      rawPayload: Prisma.InputJsonValue;
-    }> = [];
-
-    for (const entry of body.entry ?? []) {
-      const externalUserId = String(entry.id ?? '');
-      for (const change of entry.changes ?? []) {
-        const mediaId = change.value?.media_id ?? change.value?.id;
-        if (!externalUserId || !mediaId) {
-          continue;
-        }
-        results.push({
-          externalUserId,
-          externalEventId: `${externalUserId}:${mediaId}:${change.field ?? 'media'}`,
-          externalMediaId: String(mediaId),
-          rawPayload: change as unknown as Prisma.InputJsonValue,
-        });
-      }
-    }
-
-    return results;
   }
 }

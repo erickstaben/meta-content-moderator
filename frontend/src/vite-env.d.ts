@@ -1,9 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_API_URL: string;
-  readonly VITE_PROCESSING_ENGINE_BASE_URL?: string;
-  readonly VITE_PROCESSING_ENGINE_API_KEY?: string;
+  readonly VITE_API_URL?: string;
 }
 
 interface ImportMeta {
@@ -14,3 +12,5 @@ declare module '*.svg' {
   const src: string;
   export default src;
 }
+
+type Platform = 'INSTAGRAM' | 'FACEBOOK' | 'TIKTOK' | 'YOUTUBE' | string;

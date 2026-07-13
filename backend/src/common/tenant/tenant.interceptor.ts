@@ -60,7 +60,8 @@ export class TenantInterceptor implements NestInterceptor {
       path.startsWith('/auth/') ||
       path.startsWith('/api/docs') ||
       path.startsWith('/api/invites/') ||
-      path.startsWith('/webhooks/')
+      path.startsWith('/webhooks/') ||
+      path.startsWith('/api/v1/processing/callbacks')
     );
   }
 

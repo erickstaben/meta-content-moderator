@@ -3,6 +3,7 @@ import { UserRole } from '@prisma/client';
 import { JwtService } from '@nestjs/jwt';
 import { ConsultantsService } from '../consultants/consultants.service';
 import { InstagramService } from '../instagram/instagram.service';
+import { IngestionService } from '../ingestion/ingestion.service';
 import { ProfileInvitesService } from '../profile-invites/profile-invites.service';
 import { TenantsService } from '../tenants/tenants.service';
 import { UsersService } from '../users/users.service';
@@ -40,6 +41,10 @@ describe('AuthService', () => {
     markCompleted: jest.fn(),
   };
 
+  const ingestionServiceMock = {
+    bootstrapConnection: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -50,6 +55,7 @@ describe('AuthService', () => {
         { provide: TenantsService, useValue: tenantsServiceMock },
         { provide: UsersService, useValue: usersServiceMock },
         { provide: ProfileInvitesService, useValue: profileInvitesServiceMock },
+        { provide: IngestionService, useValue: ingestionServiceMock },
       ],
     }).compile();
 
@@ -112,6 +118,7 @@ describe('AuthService', () => {
 
     expect(consultantsServiceMock.connectInstagramToProfile).toHaveBeenCalled();
     expect(profileInvitesServiceMock.markCompleted).toHaveBeenCalledWith('invite-1');
+    expect(ingestionServiceMock.bootstrapConnection).toHaveBeenCalledWith('tenant-1', 'profile-1');
     expect(result.instagramUsername).toBe('consultor');
   });
 });

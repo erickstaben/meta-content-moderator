@@ -23,10 +23,15 @@ export class AnalysisService {
   async recordResult(tenantId: string, dto: RecordAnalysisResultDto) {
     const job = await this.prisma.queueJob.findFirst({
       where: { id: dto.queueJobId, tenantId },
-      include: { mediaAsset: true },
+      include: { mediaAsset: true, analysisResults: true },
     });
     if (!job) {
       throw new NotFoundException('Queue job not found');
+    }
+
+    if (job.status === QueueJobStatus.COMPLETED || job.analysisResults.length > 0) {
+      const existing = job.analysisResults[0];
+      return { result: existing, alert: null, duplicate: true };
     }
 
     const result = await this.prisma.analysisResult.create({

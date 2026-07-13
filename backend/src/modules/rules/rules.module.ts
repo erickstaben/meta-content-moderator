@@ -8,5 +8,6 @@ import { RulesService } from './rules.service';
   imports: [AuthJwtModule],
   controllers: [RulesController],
   providers: [RulesService, RolesGuard],
+  exports: [RulesService],
 })
 export class RulesModule {}

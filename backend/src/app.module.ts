@@ -25,6 +25,7 @@ import { BillingApiModule } from './modules/billing/billing.module';
 import { MediaAssetsModule } from './modules/media-assets/media-assets.module';
 import { RulesModule } from './modules/rules/rules.module';
 import { SettingsModule } from './modules/settings/settings.module';
+import { ProcessingModule } from './modules/processing/processing.module';
 import { VideosModule } from './modules/videos/videos.module';
 
 @Module({
@@ -67,6 +68,7 @@ import { VideosModule } from './modules/videos/videos.module';
     BillingApiModule,
     AdminModule,
     SettingsModule,
+    ProcessingModule,
     AuthModule,
     VideosModule,
   ],

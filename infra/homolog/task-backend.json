@@ -1,0 +1,64 @@
+{
+  "family": "monitoria-homolog-backend",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "512",
+  "memory": "1024",
+  "executionRoleArn": "arn:aws:iam::210452151028:role/monitoria-ecs-execution",
+  "taskRoleArn": "arn:aws:iam::210452151028:role/monitoria-ecs-task",
+  "containerDefinitions": [
+    {
+      "name": "redis",
+      "image": "redis:7-alpine",
+      "essential": true,
+      "memoryReservation": 128,
+      "portMappings": [{ "containerPort": 6379, "protocol": "tcp" }],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/monitoria-homolog-backend",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "redis"
+        }
+      }
+    },
+    {
+      "name": "backend",
+      "image": "210452151028.dkr.ecr.us-east-1.amazonaws.com/monitoria/backend:homolog-latest",
+      "essential": true,
+      "dependsOn": [{ "containerName": "redis", "condition": "START" }],
+      "portMappings": [{ "containerPort": 3000, "protocol": "tcp" }],
+      "environment": [
+        { "name": "NODE_ENV", "value": "production" },
+        { "name": "PORT", "value": "3000" },
+        { "name": "REDIS_URL", "value": "redis://127.0.0.1:6379" },
+        { "name": "FRONTEND_URL", "value": "https://homolog.monitoria.datapeer.com.br" },
+        { "name": "CORS_ORIGIN", "value": "https://homolog.monitoria.datapeer.com.br" },
+        { "name": "INSTAGRAM_REDIRECT_URI", "value": "https://api.homolog.monitoria.datapeer.com.br/auth/instagram/callback" },
+        { "name": "S3_BUCKET", "value": "monitoria-homolog-media-210452151028" },
+        { "name": "S3_REGION", "value": "us-east-1" },
+        { "name": "DEFAULT_TENANT_SLUG", "value": "default" },
+        { "name": "MOCK_ANALYZER_ENABLED", "value": "true" },
+        { "name": "META_WEBHOOK_SIGNATURE_REQUIRED", "value": "true" },
+        { "name": "MODERATOR_PUBLIC_BASE_URL", "value": "https://api.homolog.monitoria.datapeer.com.br" },
+        { "name": "INGESTION_SYNC_ENABLED", "value": "true" },
+        { "name": "TOKEN_REFRESH_ENABLED", "value": "true" }
+      ],
+      "secrets": [
+        { "name": "DATABASE_URL", "valueFrom": "arn:aws:secretsmanager:us-east-1:210452151028:secret:monitoria/homolog/backend:DATABASE_URL::" },
+        { "name": "JWT_SECRET", "valueFrom": "arn:aws:secretsmanager:us-east-1:210452151028:secret:monitoria/homolog/backend:JWT_SECRET::" },
+        { "name": "INSTAGRAM_CLIENT_ID", "valueFrom": "arn:aws:secretsmanager:us-east-1:210452151028:secret:monitoria/homolog/backend:INSTAGRAM_CLIENT_ID::" },
+        { "name": "INSTAGRAM_CLIENT_SECRET", "valueFrom": "arn:aws:secretsmanager:us-east-1:210452151028:secret:monitoria/homolog/backend:INSTAGRAM_CLIENT_SECRET::" },
+        { "name": "META_WEBHOOK_VERIFY_TOKEN", "valueFrom": "arn:aws:secretsmanager:us-east-1:210452151028:secret:monitoria/homolog/backend:META_WEBHOOK_VERIFY_TOKEN::" }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/monitoria-homolog-backend",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "backend"
+        }
+      }
+    }
+  ]
+}

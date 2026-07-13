@@ -50,6 +50,7 @@ enum QueueJobStatus {
   READY_FOR_ANALYSIS
   ANALYZING
   COMPLETED
+  CANCELED
   FAILED_RETRYABLE
   FAILED_FINAL
 }
@@ -266,7 +267,11 @@ model QueueJob {
   licensedProfileId String         @map("licensed_profile_id") @db.Uuid
   ingestionEventId  String?        @map("ingestion_event_id") @db.Uuid
   mediaAssetId      String?        @map("media_asset_id") @db.Uuid
+  engineJobId       String?        @unique @map("engine_job_id")
   status            QueueJobStatus @default(RECEIVED)
+  priority          Int?
+  deadline          DateTime?      @map("deadline") @db.Timestamptz(6)
+  dispatchedAt      DateTime?      @map("dispatched_at") @db.Timestamptz(6)
   attempts          Int            @default(0)
   lastError         String?        @map("last_error")
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -277,11 +282,27 @@ model QueueJob {
   ingestionEvent   IngestionEvent? @relation(fields: [ingestionEventId], references: [id], onDelete: SetNull)
   mediaAsset       MediaAsset?     @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
   analysisResults  AnalysisResult[]
+  callbackEvents   ProcessingCallbackEvent[]
 
   @@index([tenantId, status])
   @@index([ingestionEventId])
   @@index([mediaAssetId])
+  @@index([engineJobId])
   @@map("queue_jobs")
+}
+
+model ProcessingCallbackEvent {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId     String   @unique @map("event_id")
+  queueJobId  String   @map("queue_job_id") @db.Uuid
+  event       String
+  receivedAt  DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+  payload     Json
+
+  queueJob QueueJob @relation(fields: [queueJobId], references: [id], onDelete: Cascade)
+
+  @@index([queueJobId])
+  @@map("processing_callback_events")
 }
 
 model RuleSet {

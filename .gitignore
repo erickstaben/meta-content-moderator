@@ -6,6 +6,7 @@ frontend/dist/
 backend/uploads/
 .env
 .env.local
+.env_hml
 .DS_Store
 *.log
 coverage/

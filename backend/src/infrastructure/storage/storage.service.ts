@@ -21,17 +21,18 @@ export class StorageService {
   private readonly bucket: string;
 
   constructor(private readonly configService: ConfigService) {
-    const endpoint = configService.getOrThrow<string>('S3_ENDPOINT');
+    const endpoint = configService.get<string>('S3_ENDPOINT');
     const region = configService.get<string>('S3_REGION') ?? 'us-east-1';
-    const accessKeyId = configService.getOrThrow<string>('S3_ACCESS_KEY');
-    const secretAccessKey = configService.getOrThrow<string>('S3_SECRET_KEY');
+    const accessKeyId = configService.get<string>('S3_ACCESS_KEY');
+    const secretAccessKey = configService.get<string>('S3_SECRET_KEY');
 
     this.bucket = configService.getOrThrow<string>('S3_BUCKET');
     this.client = new S3Client({
       region,
-      endpoint,
-      forcePathStyle: true,
-      credentials: { accessKeyId, secretAccessKey },
+      ...(endpoint ? { endpoint, forcePathStyle: true } : {}),
+      ...(accessKeyId && secretAccessKey
+        ? { credentials: { accessKeyId, secretAccessKey } }
+        : {}),
     });
   }
 

@@ -90,6 +90,14 @@ export class RulesService {
     });
   }
 
+  async getActiveRuleSet(tenantId: string) {
+    return this.prisma.ruleSet.findFirst({
+      where: { tenantId, isActive: true },
+      include: { rules: true },
+      orderBy: { version: 'desc' },
+    });
+  }
+
   async deleteRuleSet(id: string) {
     const tenantId = this.tenantContext.getTenantId();
     const existing = await this.prisma.ruleSet.findFirst({

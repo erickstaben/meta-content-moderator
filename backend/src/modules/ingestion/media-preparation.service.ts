@@ -138,12 +138,8 @@ export class MediaPreparationService {
     tenantId: string,
     licensedProfileId: string,
     externalMediaId: string,
-    existingUrl?: string | null,
+    _existingUrl?: string | null,
   ): Promise<string> {
-    if (existingUrl) {
-      return existingUrl;
-    }
-
     const connection = await this.prisma.socialConnection.findFirst({
       where: {
         tenantId,

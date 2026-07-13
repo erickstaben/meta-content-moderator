@@ -3,12 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  cancelJob,
-  getQueueStats,
-  listJobs,
-  updateJobPriority,
-  type ProcessingJob,
-} from '@/api/processing-engine';
+  cancelProcessingJob,
+  fetchProcessingJobs,
+  fetchProcessingStats,
+  updateProcessingJob,
+} from '@/api/processing';
 import type { JobStatus } from '@/components/domain/JobStatusBadge';
 import { JobStatusBadge } from '@/components/domain/JobStatusBadge';
 import { PlatformBadge } from '@/components/domain/PlatformBadge';
@@ -42,6 +41,27 @@ import {
 } from '@/components/ui/table';
 import { Separator } from '@/components/ui/separator';
 
+type ProcessingJob = {
+  engineJobId: string;
+  queueJobId: string;
+  tenantId: string;
+  licensedProfileId: string;
+  licensedProfileName: string;
+  mediaAssetId: string;
+  externalMediaId: string;
+  platform: Platform;
+  mediaType: string;
+  status: JobStatus;
+  priority: number;
+  deadline: string | null;
+  enqueuedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  attempts: number;
+  queuePosition: number | null;
+  error: { code: string; message: string; retryable: boolean } | null;
+};
+
 const STATUS_OPTIONS: Array<{ value: JobStatus | 'ALL'; label: string }> = [
   { value: 'ALL', label: 'Todos' },
   { value: 'QUEUED', label: 'Na fila' },
@@ -69,10 +89,11 @@ export default function QueuePage() {
   const [selected, setSelected] = useState<ProcessingJob | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [newPriority, setNewPriority] = useState('');
+  const [newDeadline, setNewDeadline] = useState('');
 
   const listParams = useMemo(
     () => ({
-      status: statusFilter === 'ALL' ? undefined : [statusFilter],
+      status: statusFilter === 'ALL' ? undefined : statusFilter,
       priorityMin: priorityMin ? Number(priorityMin) : undefined,
       queueJobId: search || undefined,
     }),
@@ -84,8 +105,8 @@ export default function QueuePage() {
     isLoading: statsLoading,
     refetch: refetchStats,
   } = useQuery({
-    queryKey: ['processing-engine', 'stats'],
-    queryFn: getQueueStats,
+    queryKey: ['processing', 'stats'],
+    queryFn: fetchProcessingStats,
   });
 
   const {
@@ -94,28 +115,35 @@ export default function QueuePage() {
     error,
     refetch: refetchJobs,
   } = useQuery({
-    queryKey: ['processing-engine', 'jobs', listParams],
-    queryFn: () => listJobs(listParams),
+    queryKey: ['processing', 'jobs', listParams],
+    queryFn: () => fetchProcessingJobs(listParams),
   });
 
   const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ['processing-engine'] });
+    void queryClient.invalidateQueries({ queryKey: ['processing'] });
   };
 
-  const priorityMutation = useMutation({
-    mutationFn: ({ id, priority }: { id: string; priority: number }) =>
-      updateJobPriority(id, priority),
-    onSuccess: (job) => {
-      toast.success('Prioridade atualizada.');
+  const updateMutation = useMutation({
+    mutationFn: ({
+      id,
+      priority,
+      deadline,
+    }: {
+      id: string;
+      priority?: number;
+      deadline?: string | null;
+    }) => updateProcessingJob(id, { priority, deadline }),
+    onSuccess: (job: ProcessingJob) => {
+      toast.success('Job atualizado.');
       setSelected(job);
       invalidate();
     },
-    onError: () => toast.error('Não foi possível atualizar a prioridade.'),
+    onError: () => toast.error('Não foi possível atualizar o job.'),
   });
 
   const cancelMutation = useMutation({
-    mutationFn: cancelJob,
-    onSuccess: (job) => {
+    mutationFn: cancelProcessingJob,
+    onSuccess: (job: ProcessingJob) => {
       toast.success('Job cancelado.');
       setSelected(job);
       invalidate();
@@ -126,6 +154,7 @@ export default function QueuePage() {
   function openJob(job: ProcessingJob) {
     setSelected(job);
     setNewPriority(String(job.priority));
+    setNewDeadline(job.deadline ? job.deadline.slice(0, 16) : '');
     setSheetOpen(true);
   }
 
@@ -134,13 +163,13 @@ export default function QueuePage() {
     void refetchJobs();
   }
 
-  const failedCount = jobs.filter((j) => j.status === 'FAILED').length;
+  const failedCount = jobs.filter((j: ProcessingJob) => j.status === 'FAILED').length;
 
   return (
     <>
       <PageHeader
         title="Fila de análise"
-        description="Processamento de conteúdo pelo motor de análise (Processing Engine)."
+        description="Processamento de conteúdo pelo motor de análise (via API Moderator)."
         actions={
           <Button variant="outline" size="sm" onClick={handleRefresh}>
             <RefreshCw className="h-4 w-4" />
@@ -154,12 +183,12 @@ export default function QueuePage() {
       ) : (
         <MetricStrip
           items={[
-            { label: 'Na fila', value: stats?.global.queued ?? 0 },
-            { label: 'A processar', value: stats?.global.running ?? 0, tone: 'default' },
+            { label: 'Na fila', value: stats?.tenant?.queued ?? 0 },
+            { label: 'A processar', value: stats?.tenant?.running ?? 0, tone: 'default' },
             {
               label: 'Capacidade',
               value: stats?.global.capacitySlots ?? '—',
-              hint: 'slots GPU',
+              hint: 'slots GPU (global)',
             },
             {
               label: 'Falhas (lista)',
@@ -236,6 +265,7 @@ export default function QueuePage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Status</TableHead>
+                <TableHead className="w-12">Pos.</TableHead>
                 <TableHead className="w-16">Prio</TableHead>
                 <TableHead>Rede</TableHead>
                 <TableHead>Tipo</TableHead>
@@ -245,7 +275,7 @@ export default function QueuePage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {jobs.map((job) => (
+              {jobs.map((job: ProcessingJob) => (
                 <TableRow
                   key={job.engineJobId}
                   className="cursor-pointer"
@@ -253,6 +283,9 @@ export default function QueuePage() {
                 >
                   <TableCell>
                     <JobStatusBadge status={job.status} />
+                  </TableCell>
+                  <TableCell className="tabular-nums text-muted-foreground">
+                    {job.queuePosition ?? '—'}
                   </TableCell>
                   <TableCell className="tabular-nums text-muted-foreground">{job.priority}</TableCell>
                   <TableCell>
@@ -268,12 +301,6 @@ export default function QueuePage() {
           </Table>
         )}
       </div>
-
-      {!import.meta.env.VITE_PROCESSING_ENGINE_BASE_URL && (
-        <p className="mt-3 text-xs text-muted-foreground">
-          Dados de demonstração (mock). Configure <code className="rounded bg-muted px-1">VITE_PROCESSING_ENGINE_BASE_URL</code> para o motor real.
-        </p>
-      )}
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
         <SheetContent>
@@ -303,9 +330,25 @@ export default function QueuePage() {
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
+                      <dt className="text-xs text-muted-foreground">Posição na fila</dt>
+                      <dd>{selected.queuePosition ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Prioridade</dt>
+                      <dd>{selected.priority}</dd>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
                       <dt className="text-xs text-muted-foreground">Enfileirado</dt>
                       <dd>{formatDate(selected.enqueuedAt)}</dd>
                     </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Deadline</dt>
+                      <dd>{formatDate(selected.deadline)}</dd>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
                     <div>
                       <dt className="text-xs text-muted-foreground">Início</dt>
                       <dd>{formatDate(selected.startedAt)}</dd>
@@ -334,17 +377,29 @@ export default function QueuePage() {
                         onChange={(e) => setNewPriority(e.target.value)}
                       />
                     </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="deadline">Deadline (opcional)</Label>
+                      <Input
+                        id="deadline"
+                        type="datetime-local"
+                        value={newDeadline}
+                        onChange={(e) => setNewDeadline(e.target.value)}
+                      />
+                    </div>
                     <Button
                       className="w-full"
-                      disabled={priorityMutation.isPending}
+                      disabled={updateMutation.isPending}
                       onClick={() =>
-                        priorityMutation.mutate({
+                        updateMutation.mutate({
                           id: selected.engineJobId,
                           priority: Number(newPriority),
+                          deadline: newDeadline
+                            ? new Date(newDeadline).toISOString()
+                            : null,
                         })
                       }
                     >
-                      Atualizar prioridade
+                      Atualizar fila
                     </Button>
                   </div>
                 )}

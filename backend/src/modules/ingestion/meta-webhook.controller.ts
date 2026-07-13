@@ -7,9 +7,11 @@ import {
   Post,
   Query,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Response } from 'express';
+import { MetaWebhookGuard } from './guards/meta-webhook.guard';
 import { IngestionService } from './ingestion.service';
 
 @Controller('webhooks/meta')
@@ -37,6 +39,7 @@ export class MetaWebhookController {
 
   @Post('instagram')
   @HttpCode(200)
+  @UseGuards(MetaWebhookGuard)
   async receive(@Body() body: unknown) {
     const result = await this.ingestionService.receiveWebhookPayload(body);
     this.logger.log(
